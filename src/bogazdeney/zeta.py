@@ -31,6 +31,8 @@ Bu modül İstanbul Boğazı akıntı modeliyle FİZİKSEL OLARAK İLİŞKİLİ 
      (Rademacher RH varsayımıyla, Hlawka 1975 koşulsuz). Çok boyutlu
      düzgünlük burada TEORİK OLARAK İDDİA EDİLMEZ; L2-yıldız sapması
      (discrepancy) ile deneysel olarak ölçülür ve Halton ile kıyaslanır.
+
+Modül hiçbir yerde rastgele sayı üreteci kullanmaz.
 """
 from __future__ import annotations
 
@@ -44,8 +46,12 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-ZETA_CACHE_DIR = os.path.join(ROOT, "data", "zeta")
+#: Paketle gelen, önceden hesaplanmış gerçek sıfırlar (salt okunur)
+PACKAGE_DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+#: Yeni hesaplanan sıfırların yazıldığı kullanıcı önbelleği
+ZETA_CACHE_DIR = os.path.join(os.environ.get("BOGAZDENEY_CACHE_DIR",
+                                             os.path.join(os.getcwd(), ".bogazdeney_cache")),
+                              "zeta")
 
 # Kronecker dizisi için katsayılar: 1/(2π)·√p (p asal) — rasyonel olarak bağımsız
 DEFAULT_ALPHAS = tuple(math.sqrt(p) / (2 * math.pi) for p in (2, 3, 5, 7, 11, 13, 17, 19))
@@ -122,19 +128,31 @@ def save_zero_cache(zs: ZeroSet) -> str:
     return p
 
 
-def load_zeros(n: int = 200, path: Optional[str] = None, use_cache: bool = True) -> ZeroSet:
-    """Sıfırları yükle: dosya > önbellek (≥ n sıfır içeren) > mpmath ile hesapla + önbelleğe yaz."""
+def _cached_zero_files() -> List[str]:
+    out = []
+    for d in (PACKAGE_DATA_DIR, ZETA_CACHE_DIR):
+        if os.path.isdir(d):
+            out += [os.path.join(d, f) for f in sorted(os.listdir(d))
+                    if f.startswith("zeros_mpmath_") and f.endswith(".json")]
+    return out
+
+
+def load_zeros(n: int = 300, path: Optional[str] = None, use_cache: bool = True,
+               recompute: bool = False) -> ZeroSet:
+    """Sıfırları yükle: dosya > önbellek (paket verisi / kullanıcı önbelleği) > mpmath.
+
+    ``recompute=True`` önbelleği atlayıp mpmath ile yeniden hesaplar.
+    """
     if path:
         return load_zeros_file(path, n)
-    if use_cache and os.path.isdir(ZETA_CACHE_DIR):
-        for fname in sorted(os.listdir(ZETA_CACHE_DIR)):
-            if fname.startswith("zeros_mpmath_") and fname.endswith(".json"):
-                with open(os.path.join(ZETA_CACHE_DIR, fname), encoding="utf-8") as fh:
-                    d = json.load(fh)
-                if d.get("n", 0) >= n:
-                    t = np.array([float(x) for x in d["t"][:n]])
-                    prov = dict(d.get("provenance", {}), cache_file=fname)
-                    return ZeroSet(t, d.get("source", "mpmath"), prov)
+    if use_cache and not recompute:
+        for fp in _cached_zero_files():
+            with open(fp, encoding="utf-8") as fh:
+                d = json.load(fh)
+            if d.get("n", 0) >= n:
+                t = np.array([float(x) for x in d["t"][:n]])
+                prov = dict(d.get("provenance", {}), cache_file=os.path.basename(fp))
+                return ZeroSet(t, d.get("source", "mpmath"), prov)
     zs = compute_zeros_mpmath(n)
     if use_cache:
         save_zero_cache(zs)
@@ -287,29 +305,43 @@ def scale_samples(u: np.ndarray, bounds: Dict[str, Sequence[float]]) -> List[Dic
 
 
 def sampler_report(t: np.ndarray, n: int, dim: int) -> dict:
-    """Halton ve zeta-Kronecker dizilerinin sapma karşılaştırması (+ rastgele referans)."""
-    rng = np.random.default_rng(0)
-    rand = [l2_star_discrepancy(rng.random((n, dim))) for _ in range(20)]
+    """Halton ve zeta-Kronecker dizilerinin L2-yıldız sapması (rastgele sayı kullanılmaz)."""
     return {"n": n, "dim": dim,
             "halton": l2_star_discrepancy(halton(n, dim)),
             "zeta_kronecker": l2_star_discrepancy(zeta_kronecker(t, n, dim)),
-            "random_mean": float(np.mean(rand)), "random_std": float(np.std(rand)),
             "alphas": [float(a) for a in DEFAULT_ALPHAS[:dim]]}
 
 
-def zeta_layer(n_zeros: int = 200, path: Optional[str] = None,
-               sample_n: int = 32, sample_dim: int = 4):
-    """Katman çıktısı (sözlük) ve ZeroSet nesnesini döndür."""
-    zs = load_zeros(n_zeros, path)
-    return {
+def zeta_layer(n_zeros: int = 300, path: Optional[str] = None,
+               sample_n: int = 16, sample_dim: int = 4, recompute: bool = False):
+    """Katman çıktısı (sözlük) ve ZeroSet'i döndür.
+
+    Sıfırlar yüklenemez/hesaplanamazsa ``status="unavailable"`` ve neden kaydedilir;
+    ZeroSet yerine ``None`` döner. Hiçbir değer uydurulmaz.
+    """
+    try:
+        zs = load_zeros(n_zeros, path, recompute=recompute)
+    except (ImportError, OSError, ValueError) as exc:
+        return {"layer": "riemann_zeta_experiment", "status": "unavailable",
+                "reason": f"{type(exc).__name__}: {exc}"}, None
+    t = zs.t
+    gaps = np.diff(t)
+    norm = np.diff(smooth_count(t))
+    layer = {
         "layer": "riemann_zeta_experiment",
+        "status": "ok",
         "zeros": {"n": zs.n, "source": zs.source, "provenance": zs.provenance,
-                  "sha256_16": zs.sha256(), "t_first": zs.t[:10].round(9).tolist(),
-                  "t_last": float(zs.t[-1])},
-        "spacing": spacing_stats(zs.t),
+                  "sha256_16": zs.sha256(), "t_first": t[:10].round(9).tolist(),
+                  "t_last": float(t[-1]),
+                  "precision_note": "t_n float64 olarak saklanır (~15-16 anlamlı basamak)"},
+        "series": {"n": list(range(1, zs.n + 1)), "t": t.tolist(),
+                   "gap": gaps.tolist(), "normalized_gap": norm.tolist()},
+        "spacing": spacing_stats(t),
         "checks": [c.to_dict() for c in invariant_checks(zs)],
-        "sampler": sampler_report(zs.t, min(sample_n, zs.n), sample_dim),
-    }, zs
+    }
+    if sample_n and sample_n <= zs.n:
+        layer["sampler"] = sampler_report(t, sample_n, sample_dim)
+    return layer, zs
 
 
 # ------------------------------------------------------------ Lean dışa aktarım
@@ -321,7 +353,7 @@ def export_lean_invariants(zs: ZeroSet, n: int = 30, scale: int = 10**6,
     aralığın pozitif olduğunu ``decide`` ile doğrular. Bu bir VERİ tutarlılık
     kontrolüdür; sayıların ζ'nin sıfırları olduğunun biçimsel kanıtı değildir.
     """
-    path = path or os.path.join(ROOT, "proofs", "invariants_check.lean")
+    path = path or os.path.join(os.getcwd(), "proofs", "invariants_check.lean")
     ints = [int(math.floor(float(x) * scale)) for x in zs.t[:n]]
     gaps = [b - a for a, b in zip(ints[:-1], ints[1:])]
     body = ",\n    ".join(", ".join(str(v) for v in ints[i:i + 5]) for i in range(0, len(ints), 5))
@@ -336,7 +368,7 @@ Bu dosya YALNIZCA kayıttaki sayı dizisinin kesin artan olduğunu ve en küçü
 ölçekli aralığın {min(gaps)} > 0 olduğunu doğrular. Sayıların gerçekten
 ζ(1/2 + i t) = 0 sağladığının ya da Riemann hipotezinin kanıtı DEĞİLDİR.
 
-Yeniden üretmek için: `python -c "import sys; sys.path.insert(0,'src'); import zeta_module as z; z.export_lean_invariants(z.load_zeros({zs.n}))"`
+Yeniden üretmek için: `bogazdeney lean --zeros {zs.n} --n {len(ints)}`
 -/
 
 namespace BogazDeney.ZetaData

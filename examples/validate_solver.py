@@ -20,7 +20,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-from solver import (BoundaryCondition, ShallowWater1D, SolverConfig,
+from bogazdeney.solver import (BoundaryCondition, ShallowWater1D, SolverConfig,
                     run_bosphorus, uniform_channel)
 
 

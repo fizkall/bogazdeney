@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import urllib.parse
 import urllib.request
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from typing import Callable, Dict, List, Optional
 
 from .stations import STATIONS, Station
@@ -48,7 +48,6 @@ class StationObservation:
     wind_speed_ms: Optional[float] = None
     wind_direction_deg: Optional[float] = None  # meteorolojik: rüzgârın GELDİĞİ yön
     air_temp_c: Optional[float] = None
-    filled_from_fallback: List[str] = field(default_factory=list)
 
     FIELDS = ("sst_c", "wave_height_m", "wave_direction_deg", "wave_period_s",
               "current_velocity_ms", "current_direction_deg", "wind_speed_ms",

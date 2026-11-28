@@ -13,8 +13,8 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from solver.bosphorus_data import BOSPHORUS_KNOTS, EARTH_RADIUS_M, Knot, knot_chainage_m
-from solver.geometry import ChannelGeometry
+from ..solver.bosphorus_data import BOSPHORUS_KNOTS, EARTH_RADIUS_M, Knot, knot_chainage_m
+from ..solver.geometry import ChannelGeometry
 
 LatLon = Tuple[float, float]
 

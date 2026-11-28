@@ -4,10 +4,10 @@ import json
 import numpy as np
 import pytest
 
-from ecology import (SPECIES, compute_all_species, compute_habitat, energy_cost_index,
+from bogazdeney.ecology import (SPECIES, compute_all_species, compute_habitat, energy_cost_index,
                      get_species, relative_swim_speed, shelter_potential,
                      temperature_suitability)
-from ecology.species import SpeciesProfile
+from bogazdeney.ecology.species import SpeciesProfile
 
 
 @pytest.fixture
@@ -127,3 +127,13 @@ def test_all_species():
     assert set(out) == set(SPECIES)
     # aynı akıntıda yavaş yüzen mırmır, palamuttan daha fazla enerji harcar
     assert out["mirmir"].array("energy_cost").mean() > out["palamut"].array("energy_cost").mean()
+
+
+def test_missing_temperature_marks_hsi_unavailable(lufer):
+    x = np.linspace(0, 1000, 5)
+    res = compute_habitat(x, np.linspace(0.2, 1.2, 5), np.ones(5) * 30, 900, None, lufer)
+    assert all(c.hsi is None and c.temperature_c is None for c in res.cells)
+    assert all(c.energy_cost is not None and c.shelter is not None for c in res.cells)
+    s = res.summary()
+    assert s["hsi_status"] == "unavailable" and s["mean_hsi"] is None
+    json.loads(res.to_json())

@@ -127,12 +127,12 @@ class CellHabitat:
     x_m: float
     depth_m: float
     velocity_ms: float
-    temperature_c: float
+    temperature_c: Optional[float]
     relative_swim_speed_ms: float
     energy_cost: float
     shelter: float
-    temperature_suitability: float
-    hsi: float
+    temperature_suitability: Optional[float]
+    hsi: Optional[float]
     passable: bool
     lat: Optional[float] = None
     lon: Optional[float] = None
@@ -147,15 +147,23 @@ class HabitatResult:
 
     # dizi erişimi
     def array(self, attr: str) -> np.ndarray:
-        return np.array([getattr(c, attr) for c in self.cells], dtype=float)
+        """None değerler NaN olur."""
+        return np.array([np.nan if getattr(c, attr) is None else getattr(c, attr)
+                         for c in self.cells], dtype=float)
+
+    @property
+    def hsi_available(self) -> bool:
+        return any(c.hsi is not None for c in self.cells)
 
     def summary(self, top_k: int = 5) -> dict:
         hsi = self.array("hsi"); sh = self.array("shelter"); ec = self.array("energy_cost")
         return {
-            "mean_hsi": round(float(hsi.mean()), 2),
+            "hsi_status": "ok" if self.hsi_available else "unavailable",
+            "mean_hsi": round(float(np.nanmean(hsi)), 2) if self.hsi_available else None,
             "mean_energy_cost": round(float(ec.mean()), 2),
             "impassable_cells": int(sum(not c.passable for c in self.cells)),
-            "best_cells": [int(i) for i in np.argsort(-hsi)[:top_k]],
+            "best_cells": ([int(i) for i in np.argsort(-hsi)[:top_k]]
+                           if self.hsi_available else []),
             "top_refuges": [int(i) for i in np.argsort(-sh)[:top_k] if sh[i] > 0],
         }
 
@@ -175,7 +183,7 @@ class HabitatResult:
 
 # --------------------------------------------------------------- facade
 def compute_habitat(x: ArrayLike, u: ArrayLike, h: ArrayLike, width: ArrayLike,
-                    temperature: ArrayLike, species: Union[str, SpeciesProfile],
+                    temperature: Optional[ArrayLike], species: Union[str, SpeciesProfile],
                     behaviour: str = "hold",
                     weights: Optional[Dict[str, float]] = None,
                     window_m: float = 2000.0, grad_scale: float = 5e-4,
@@ -183,12 +191,16 @@ def compute_habitat(x: ArrayLike, u: ArrayLike, h: ArrayLike, width: ArrayLike,
                     lon: Optional[ArrayLike] = None) -> HabitatResult:
     """Tüm hücreler için habitat metriklerini hesapla.
 
-    temperature skaler (tüm kanal) veya hücre başına dizi olabilir.
+    temperature skaler (tüm kanal), hücre başına dizi ya da None (veri yok) olabilir.
     """
     sp = get_species(species) if isinstance(species, str) else species
     x = np.asarray(x, float); u = np.asarray(u, float); h = np.asarray(h, float)
     B = np.broadcast_to(np.asarray(width, float), x.shape)
-    T = np.broadcast_to(np.asarray(temperature, float), x.shape)
+    # Sıcaklık verisi yoksa (None) sıcaklık uygunluğu ve HUS "unavailable" olur;
+    # enerji maliyeti ve sığınak potansiyeli sıcaklık gerektirmediği için hesaplanır.
+    temp_available = temperature is not None
+    T = (np.broadcast_to(np.asarray(temperature, float), x.shape) if temp_available
+         else np.full(x.shape, np.nan))
     if not (x.shape == u.shape == h.shape):
         raise ValueError("x, u, h aynı boyutta olmalı.")
     w = dict(DEFAULT_WEIGHTS if weights is None else weights)
@@ -205,15 +217,21 @@ def compute_habitat(x: ArrayLike, u: ArrayLike, h: ArrayLike, width: ArrayLike,
                    + w.get("temperature", 0) * st
                    + w.get("shelter", 0) * sh / 100.0)
     hsi = np.where(h > 0.05, hsi, 0.0)  # kuru hücre
+    if not temp_available:
+        st = np.full(x.shape, np.nan)
+        hsi = np.full(x.shape, np.nan)
 
     la = None if lat is None else np.asarray(lat, float)
     lo = None if lon is None else np.asarray(lon, float)
+    def _r(v, nd):
+        return None if not np.isfinite(v) else round(float(v), nd)
+
     cells = [CellHabitat(
         index=i, x_m=round(float(x[i]), 2), depth_m=round(float(h[i]), 3),
-        velocity_ms=round(float(u[i]), 4), temperature_c=round(float(T[i]), 2),
+        velocity_ms=round(float(u[i]), 4), temperature_c=_r(T[i], 2),
         relative_swim_speed_ms=round(float(v_rel[i]), 4),
         energy_cost=round(float(ec[i]), 2), shelter=round(float(sh[i]), 2),
-        temperature_suitability=round(float(st[i]), 3), hsi=round(float(hsi[i]), 2),
+        temperature_suitability=_r(st[i], 3), hsi=_r(hsi[i], 2),
         passable=bool(v_rel[i] < sp.burst_speed),
         lat=None if la is None else float(la[i]), lon=None if lo is None else float(lo[i]))
         for i in range(x.size)]

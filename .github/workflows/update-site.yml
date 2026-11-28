@@ -8,6 +8,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: gercek-veri-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -17,21 +21,24 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: pip install -r requirements.txt
-      - name: Testler
+      - name: Paketi kur
+        run: pip install -e ".[test]"
+      - name: Testler (ağ gerektirmez)
         run: pytest -q
-      - name: Deney (yalnızca gerçek veri — sentetik izinli DEĞİL)
+      - name: Deney (yalnızca canlı Open-Meteo; sentetik veri yok)
         id: exp
-        continue-on-error: true
-        run: python src/experiment_runner.py --mode live --samples 12 --cells 120
-      - name: Siteyi yeniden üret
+        continue-on-error: true   # çıkış 3 = katman 'unavailable' → kayıt commit'lenmez
+        run: bogazdeney run --mode live --cache-dir .bogazdeney_cache --sweep 12 --out experiments
+      - name: Siteyi ve Lean veri dosyasını yeniden üret
         if: steps.exp.outcome == 'success'
-        run: python src/viz/site.py
+        run: |
+          bogazdeney site --runs experiments --out site
+          bogazdeney lean --out proofs/invariants_check.lean
       - name: Değişiklikleri kaydet
         if: steps.exp.outcome == 'success'
         run: |
           git config user.name "bogazdeney-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add experiments data/cache site proofs
-          git diff --cached --quiet || git commit -m "Günlük gerçek veri koşusu ($(date -u +%F))"
+          git add experiments site proofs
+          git diff --cached --quiet || git commit -m "Gerçek veri koşusu ($(date -u +%F))"
           git push

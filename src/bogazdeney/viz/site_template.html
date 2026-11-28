@@ -65,6 +65,10 @@ select.inp{flex:1;min-width:0;padding:9px 10px;border:1px solid var(--line);bord
   background:#10202f;color:#fff;padding:9px 13px;border-radius:10px;font-size:13px;box-shadow:var(--shadow);
   opacity:0;pointer-events:none;transition:opacity .25s}
 .toast.show{opacity:.95}
+.nodata{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:900;width:min(360px,88%);
+  background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;font-size:14px;text-align:center}
+.nodata b{display:block;font-size:16px;margin-bottom:6px;color:var(--warn)}
+.badge.na{background:#eceff3;color:#5b6b7b}
 .arrow{color:#fff;text-shadow:0 0 3px #000,0 0 1px #000;font:bold 18px/24px sans-serif;text-align:center;width:24px}
 .leaflet-control-attribution{font-size:9.5px!important;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .leaflet-top.leaflet-right{top:4px}
@@ -115,6 +119,7 @@ table.t th:first-child,table.t td:first-child{text-align:left}
   <section class="view active" id="view-map">
     <div id="map" aria-label="İstanbul Boğazı haritası"></div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="nodata" id="nodata" hidden></div>
     <aside class="sheet" id="sheet">
       <button class="handle" id="handle" aria-label="Paneli aç/kapat"><i></i></button>
       <div class="peek">
@@ -126,7 +131,7 @@ table.t th:first-child,table.t td:first-child{text-align:left}
       </div>
       <div class="row legend" id="legend"></div>
       <div class="row">
-        <label for="sel-scn">Senaryo / veri</label>
+        <label for="sel-scn">Deney kaydı (gerçek veri)</label>
         <select class="inp" id="sel-scn"></select>
       </div>
       <div class="row">
@@ -181,12 +186,13 @@ function ramp(cols, t){
 }
 
 /* ---------------- durum */
-const scnKeys = Object.keys(DATA.scenarios);
-const state = {
-  scn: scnKeys[0], view: "speed",
-  sp: "lufer", cell: null,
-};
-const G = DATA.geometry;
+const RUNS = DATA.runs;                                   // en yeni önce
+const mapKeys = RUNS.map(r => r.run_id).filter(id => DATA.maps[id]);
+const state = {run: mapKeys[0] || null, view: "speed", sp: "lufer", cell: null};
+const geomFor = id => DATA.geometry[String(id && DATA.maps[id] ? DATA.maps[id].n : Object.keys(DATA.geometry)[0])];
+let G = geomFor(state.run);
+const isNum = v => typeof v === "number" && isFinite(v);
+const NA = "unavailable";
 
 /* ---------------- sekmeler */
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showTab(b.dataset.view));
@@ -198,7 +204,7 @@ function showTab(v){
 }
 
 /* ---------------- harita */
-let map, polys = [], arrows, refugeLayer, stationLayer, labelLayer, selOutline;
+let map, polys = [], polyLayer, arrows, refugeLayer, stationLayer, labelLayer, selOutline, renderer;
 function toast(msg, ms = 4200){
   const t = $("#toast"); t.textContent = msg; t.classList.add("show");
   clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), ms);
@@ -211,8 +217,7 @@ const BASES = [
   {id:"none", name:"Altlık yok (yalnızca veri)", url:null},
 ];
 let baseIdx = 0, baseLayer = null, tileStat = {ok:0, err:0}, baseTimer = null, autoFallback = true;
-
-function setBase(i, auto){
+function setBase(i){
   if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
   clearTimeout(baseTimer);
   baseIdx = i; $("#sel-base").value = String(i);
@@ -230,12 +235,24 @@ function checkBase(timeout){
   const failing = tileStat.ok === 0 && (tileStat.err >= 4 || (timeout && tileStat.err > 0) || (timeout && !navigator.onLine));
   if (!failing) return;
   const cur = BASES[baseIdx].name, next = baseIdx + 1;
-  if (next < BASES.length - 1) { toast(`“${cur}” yüklenemedi → “${BASES[next].name}” deneniyor`); setBase(next, true); }
-  else { toast("Altlık harita yüklenemedi (bağlantı ya da engelleme). Veriler altlık olmadan gösteriliyor.", 6500); setBase(BASES.length - 1, true); }
+  if (next < BASES.length - 1) { toast(`“${cur}” yüklenemedi → “${BASES[next].name}” deneniyor`); setBase(next); }
+  else { toast("Altlık harita yüklenemedi (bağlantı ya da engelleme). Veriler altlık olmadan gösteriliyor.", 6500); setBase(BASES.length - 1); }
+}
+
+function buildPolys(){
+  if (polyLayer) map.removeLayer(polyLayer);
+  polyLayer = L.layerGroup().addTo(map); polys = [];
+  for (let i = 0; i < G.n; i++) {
+    const p = L.polygon(G.poly[i], {renderer, stroke: false, fillOpacity: .82, fillColor: "#b8c2cc"});
+    p.on("click", () => selectCell(i)); p.addTo(polyLayer); polys.push(p);
+  }
+  labelLayer.clearLayers();
+  G.labels.forEach(l => L.circleMarker([l.lat, l.lon], {radius: 3.5, color: "#10202f", weight: 1, fillColor: "#fff", fillOpacity: 1})
+    .bindTooltip(`${esc(l.name)} · ${l.km.toFixed(1)} km`).addTo(labelLayer));
 }
 
 function initMap(){
-  map = L.map("map", {zoomControl: false, preferCanvas: true, attributionControl: true});
+  map = L.map("map", {zoomControl: false, preferCanvas: true});
   L.control.zoom({position: "topright"}).addTo(map);
   L.control.scale({position: "topright", imperial: false}).addTo(map);
   map.fitBounds([[40.995, 28.98], [41.24, 29.14]], {paddingBottomRight: [0, window.innerWidth < 900 ? 150 : 0], paddingTopLeft: [window.innerWidth >= 900 ? 380 : 0, 0]});
@@ -243,33 +260,27 @@ function initMap(){
   sel.innerHTML = BASES.map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join("");
   sel.onchange = () => { autoFallback = false; setBase(+sel.value); };
   setBase(0);
-
-  const renderer = L.canvas({padding: .3});
-  for (let i = 0; i < G.n; i++) {
-    const p = L.polygon(G.poly[i], {renderer, stroke: false, fillOpacity: .82});
-    p.on("click", () => selectCell(i));
-    p.addTo(map); polys.push(p);
-  }
+  renderer = L.canvas({padding: .3});
   selOutline = L.polygon([[0,0]], {color: "#fff", weight: 3, fill: false, interactive: false});
+  labelLayer = L.layerGroup().addTo(map);
+  buildPolys();
   arrows = L.layerGroup().addTo(map);
   refugeLayer = L.layerGroup().addTo(map);
-  labelLayer = L.layerGroup().addTo(map);
   stationLayer = L.layerGroup().addTo(map);
-  G.labels.forEach(l => L.circleMarker([l.lat, l.lon], {radius: 3.5, color: "#10202f", weight: 1, fillColor: "#fff", fillOpacity: 1})
-    .bindTooltip(`${esc(l.name)} · ${l.km.toFixed(1)} km`).addTo(labelLayer));
   window.addEventListener("online", () => { autoFallback = true; toast("Bağlantı geri geldi; altlık yeniden deneniyor."); setBase(0); });
 }
 
-function speciesData(){ return DATA.scenarios[state.scn].species[state.sp]; }
+const M = () => state.run ? DATA.maps[state.run] : null;
+function speciesData(){ const m = M(); return m && m.species[state.sp]; }
 function values(){
-  const S = DATA.scenarios[state.scn];
-  if (state.view === "speed") return S.u.map(Math.abs);
+  const m = M(); if (!m) return [];
+  if (state.view === "speed") return m.u.map(v => isNum(v) ? Math.abs(v) : null);
   return speciesData()[state.view];
 }
 function scale(){
   if (state.view === "speed") {
-    let m = 0; for (const k of scnKeys) for (const v of DATA.scenarios[k].u) m = Math.max(m, Math.abs(v));
-    return {min: 0, max: Math.ceil(m * 2) / 2, cap: "Akıntı hızı |u| [m/s] — tüm senaryolarda ortak ölçek"};
+    let mx = 0; for (const k of mapKeys) for (const v of DATA.maps[k].u) if (isNum(v)) mx = Math.max(mx, Math.abs(v));
+    return {min: 0, max: Math.max(0.5, Math.ceil(mx * 2) / 2), cap: "Akıntı hızı |u| [m/s] — kayıtlar arasında ortak ölçek"};
   }
   const sp = DATA.species[state.sp].name;
   return {min: 0, max: 100, cap: {cost: `Enerji maliyeti — ${sp} (0 kolay · 100 geçilemez)`,
@@ -277,76 +288,100 @@ function scale(){
 }
 
 function render(){
-  const S = DATA.scenarios[state.scn], vals = values(), sc = scale(), pal = PAL[state.view];
-  polys.forEach((p, i) => p.setStyle({fillColor: ramp(pal, (vals[i] - sc.min) / (sc.max - sc.min))}));
-  // lejant
+  const m = M(), nd = $("#nodata");
+  arrows.clearLayers(); refugeLayer.clearLayers(); stationLayer.clearLayers();
+  const b = $("#prov-badge");
+  if (!m) {
+    polys.forEach(p => p.setStyle({fillColor: "#b8c2cc"}));
+    const last = RUNS[0];
+    nd.hidden = false;
+    nd.innerHTML = `<b>Gerçek akıntı verisi yok</b>${RUNS.length ? `Son kayıt (${esc(last.run_id)}) akışkan katmanı: <code>${esc(last.layers.bosphorus_fluid_habitat.status)}</code>.<br><span class="muted">${esc(last.layers.bosphorus_fluid_habitat.reason || "")}</span>` : "Henüz deney kaydı yok."}<br><span class="muted">Değer uydurulmaz. Kanal yalnızca geometri olarak gri çizilir. Zeta katmanı için “Deney & Zeta” sekmesine bakın.</span>`;
+    b.className = "badge na"; b.textContent = "VERİ YOK";
+    $("#peek-title").textContent = "Akıntı verisi: unavailable"; $("#peek-sub").textContent = "Open-Meteo canlı/önbellek verisi yok";
+    $("#legend").innerHTML = ""; $("#scn-desc").textContent = ""; $("#species-row").style.display = "none";
+    $("#cell-info").textContent = "Veri yok.";
+    return;
+  }
+  nd.hidden = true;
+  const vals = values(), sc = scale(), pal = PAL[state.view];
+  const unavailableView = vals.every(v => !isNum(v));
+  polys.forEach((p, i) => p.setStyle({fillColor: isNum(vals[i]) ? ramp(pal, (vals[i] - sc.min) / (sc.max - sc.min)) : "#b8c2cc"}));
   const ticks = [0, .25, .5, .75, 1].map(f => sc.min + f * (sc.max - sc.min));
-  $("#legend").innerHTML = `<div class="cap">${esc(sc.cap)}</div><div class="bar" style="background:linear-gradient(90deg,${pal.join(",")})"></div>
-    <div class="ticks">${ticks.map(t => `<span>${sc.max <= 5 ? +t.toFixed(2) : t.toFixed(0)}</span>`).join("")}</div>`;
-  // oklar (yalnızca akıntı görünümü)
-  arrows.clearLayers();
+  $("#legend").innerHTML = unavailableView
+    ? `<div class="cap">${esc(sc.cap)}: <b>unavailable</b> (bu kayıtta deniz suyu sıcaklığı yok; gri)</div>`
+    : `<div class="cap">${esc(sc.cap)}</div><div class="bar" style="background:linear-gradient(90deg,${pal.join(",")})"></div>
+       <div class="ticks">${ticks.map(t => `<span>${sc.max <= 5 ? +t.toFixed(2) : t.toFixed(0)}</span>`).join("")}</div>`;
   if (state.view === "speed") {
     const step = Math.max(1, Math.round(G.n / 16));
     for (let i = Math.floor(step / 2); i < G.n; i += step) {
+      if (!isNum(m.u[i])) continue;
       const [[a1, o1], [a2, o2]] = G.seg[i];
-      let br = Math.atan2((o2 - o1) * Math.cos(a1 * Math.PI / 180), a2 - a1) * 180 / Math.PI + (S.u[i] < 0 ? 180 : 0);
-      const sz = 13 + 11 * Math.min(Math.abs(S.u[i]) / sc.max, 1);
+      const br = Math.atan2((o2 - o1) * Math.cos(a1 * Math.PI / 180), a2 - a1) * 180 / Math.PI + (m.u[i] < 0 ? 180 : 0);
+      const sz = 13 + 11 * Math.min(Math.abs(m.u[i]) / sc.max, 1);
       L.marker(G.center[i], {interactive: false, icon: L.divIcon({className: "", iconSize: [24, 24], iconAnchor: [12, 12],
         html: `<div class="arrow" style="transform:rotate(${br.toFixed(0)}deg);font-size:${sz.toFixed(0)}px">↑</div>`})}).addTo(arrows);
     }
   }
-  // sığınak işaretleri
-  refugeLayer.clearLayers();
   const spd = speciesData();
   spd.refuges.forEach(i => L.circleMarker(G.center[i], {radius: 7 + spd.shelter[i] / 9, color: "#fff", weight: 2, fillColor: "#6a3d9a", fillOpacity: .92})
-    .on("click", () => selectCell(i)).bindTooltip(`Sığınak ${spd.shelter[i].toFixed(0)}/100`).addTo(refugeLayer));
-  // istasyonlar
-  stationLayer.clearLayers();
-  G.stations.forEach(st => {
-    const o = S.stations[st.key] || {};
-    const rows = [["SST", fmt(o.sst_c, 1) + " °C"], ["Rüzgâr", fmt(o.wind_speed_ms, 1) + " m/s, " + fmt(o.wind_direction_deg, 0) + "°"],
-      ["Dalga", fmt(o.wave_height_m, 1) + " m"], ["Hava", fmt(o.air_temp_c, 1) + " °C"]];
+    .on("click", () => selectCell(i)).bindTooltip(`Sığınak ${fmt(spd.shelter[i], 0)}/100`).addTo(refugeLayer));
+  DATA.stations.forEach(st => {
+    const o = m.stations[st.key]; if (!o) return;
+    const f = (v, d, u) => isNum(v) ? v.toFixed(d) + u : `<i>${NA}</i>`;
+    const rows = [["SST", f(o.sst_c, 1, " °C")], ["Rüzgâr", f(o.wind_speed_ms, 1, " m/s") + " · " + f(o.wind_direction_deg, 0, "°")],
+      ["Dalga", f(o.wave_height_m, 1, " m")], ["Hava", f(o.air_temp_c, 1, " °C")], ["Ölçüm zamanı", esc(o.time || NA)]];
     L.circleMarker([st.lat, st.lon], {radius: 8, color: "#fff", weight: 2, fillColor: "#1565c0", fillOpacity: 1})
-      .bindPopup(`<b>${esc(st.name)}</b><br><span style="color:${S.is_real ? "#1b873f" : "#b26a00"}">${S.is_real ? "Gerçek veri" : "Sentetik senaryo"}</span>
-        <div class="kv" style="margin-top:4px">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join("")}</div>`)
-      .addTo(stationLayer);
+      .bindPopup(`<b>${esc(st.name)}</b><br><span style="color:#1b873f">Open-Meteo · ${m.data_status === "live" ? "canlı" : "kayıtlı"}</span>
+        <div class="kv" style="margin-top:4px">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join("")}</div>`).addTo(stationLayer);
   });
-  // başlık + rozet
   const vname = {speed: "Akıntı hızı", cost: "Enerji maliyeti", hsi: "Habitat uygunluğu", shelter: "Sığınak potansiyeli"}[state.view];
   $("#peek-title").textContent = vname + (state.view === "speed" ? "" : " · " + DATA.species[state.sp].name.split(" (")[0]);
-  const umin = Math.min(...S.u), umax = Math.max(...S.u);
-  $("#peek-sub").textContent = `${S.label} · u ${fmt(umin)}…${fmt(umax)} m/s` + (state.view === "hsi" ? ` · ort. HUS ${fmt(spd.summary.mean_hsi, 0)}` : "");
-  const b = $("#prov-badge");
-  b.className = "badge " + (S.is_real ? "real" : "synth");
-  b.textContent = S.is_real ? "GERÇEK VERİ" : "SENTETİK";
-  b.title = S.provenance + (S.retrieved_at ? " · " + S.retrieved_at : "");
-  $("#scn-desc").innerHTML = `<b>Zorlama:</b> ${esc(S.forcing.explanation)}` + (S.description ? `<br>${esc(S.description)}` : "") +
-    `<br><span>${esc(S.provenance)}</span>`;
+  const us = m.u.filter(isNum);
+  $("#peek-sub").textContent = `${fmtTime(m.retrieved_at)} · u ${fmt(Math.min(...us))}…${fmt(Math.max(...us))} m/s` +
+    (state.view === "hsi" ? ` · ort. HUS ${spd.summary.mean_hsi == null ? NA : fmt(spd.summary.mean_hsi, 0)}` : "");
+  b.className = "badge real"; b.textContent = m.data_status === "live" ? "GERÇEK · CANLI" : "GERÇEK · KAYITLI";
+  b.title = m.provenance + " · " + (m.retrieved_at || "");
+  $("#scn-desc").innerHTML = (m.forcing ? `<b>Zorlama:</b> ${esc(m.forcing.explanation)}<br>` : "") +
+    `<span>${esc(m.provenance)} · çekilme ${esc(m.retrieved_at || NA)}</span>` +
+    (m.missing_fields.length ? `<br><span>Eksik alanlar (unavailable): ${esc(m.missing_fields.join(", "))}</span>` : "");
   $("#species-row").style.display = state.view === "speed" ? "none" : "";
-  if (state.cell != null) selectCell(state.cell, true);
+  if (state.cell != null && state.cell < G.n) selectCell(state.cell, true);
+}
+
+function fmtTime(iso){
+  if (!iso) return NA;
+  try { return new Date(iso).toLocaleString("tr-TR", {dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Istanbul"}); }
+  catch (e) { return iso; }
 }
 
 function selectCell(i, silent){
+  const m = M(); if (!m || i < 0 || i >= G.n) return;
   state.cell = i;
-  const S = DATA.scenarios[state.scn], spd = speciesData(), sp = DATA.species[state.sp];
+  const spd = speciesData(), sp = DATA.species[state.sp];
   selOutline.setLatLngs(G.poly[i]).addTo(map);
+  const v = (x, d, u = "") => isNum(x) ? x.toFixed(d) + u : NA;
   $("#cell-info").innerHTML = `<b>${G.x_km[i].toFixed(1)} km</b> <span class="muted">(Karadeniz'den)</span>
     <div class="kv" style="margin-top:4px">
-      <span>Akıntı</span><span>${fmt(S.u[i])} m/s ${S.u[i] >= 0 ? "(güneye)" : "(kuzeye)"}</span>
-      <span>Derinlik / genişlik</span><span>${fmt(S.h[i], 0)} m / ${fmt(G.width[i], 0)} m</span>
-      <span>Su sıcaklığı</span><span>${fmt(S.temp[i], 1)} °C</span>
-      <span>${esc(sp.name.split(" (")[0])}</span><span>maliyet ${fmt(spd.cost[i], 0)} · HUS ${fmt(spd.hsi[i], 0)} · sığınak ${fmt(spd.shelter[i], 0)}${spd.passable[i] ? "" : " · ⛔ geçilemez"}</span>
+      <span>Akıntı</span><span>${v(m.u[i], 2, " m/s")} ${isNum(m.u[i]) ? (m.u[i] >= 0 ? "(güneye)" : "(kuzeye)") : ""}</span>
+      <span>Derinlik / genişlik</span><span>${v(m.h[i], 0, " m")} / ${v(G.width[i], 0, " m")}</span>
+      <span>Su sıcaklığı</span><span>${v(m.temp[i], 1, " °C")}</span>
+      <span>${esc(sp.name.split(" (")[0])}</span><span>maliyet ${v(spd.cost[i], 0)} · HUS ${v(spd.hsi[i], 0)} · sığınak ${v(spd.shelter[i], 0)}${spd.passable[i] === false ? " · ⛔ geçilemez" : ""}</span>
     </div>`;
   if (!silent && window.innerWidth < 900) $("#sheet").classList.remove("collapsed");
 }
 
 function initControls(){
   const sel = $("#sel-scn");
-  sel.innerHTML = scnKeys.map(k => {
-    const S = DATA.scenarios[k];
-    return `<option value="${k}">${esc(S.label)} — ${S.is_real ? "gerçek" : "sentetik"}</option>`;
-  }).join("");
-  sel.onchange = () => { state.scn = sel.value; render(); };
+  sel.innerHTML = mapKeys.length
+    ? mapKeys.map(k => `<option value="${k}">${esc(fmtTime(DATA.maps[k].retrieved_at))} — ${DATA.maps[k].data_status === "live" ? "canlı" : "kayıtlı"} · ${esc(k)}</option>`).join("")
+    : `<option>Gerçek veri içeren kayıt yok</option>`;
+  sel.disabled = !mapKeys.length;
+  sel.onchange = () => {
+    state.run = sel.value;
+    const g = geomFor(state.run);
+    if (g !== G) { G = g; state.cell = null; map.removeLayer(selOutline); buildPolys(); }
+    render();
+  };
   document.querySelectorAll("#seg-view button").forEach(b => b.onclick = () => {
     state.view = b.dataset.v;
     document.querySelectorAll("#seg-view button").forEach(x => x.setAttribute("aria-pressed", x === b));
@@ -397,136 +432,159 @@ function histChart(h){
 
 /* ---------------- deney paneli */
 function checksList(cs){
+  if (!cs || !cs.length) return `<p class="muted">Kontrol yok.</p>`;
   return `<ul class="checks">${cs.map(c => `<li><span class="ic ${c.passed ? "ok" : "no"}">${c.passed ? "✓" : "✗"}</span>
     <div><b>${esc(c.name)}</b> <code>${esc(typeof c.value === "number" ? (Math.abs(c.value) < 1e-3 && c.value !== 0 ? c.value.toExponential(2) : +c.value.toFixed(6)) : c.value)}</code><br><span class="muted">${esc(c.detail)}</span></div></li>`).join("")}</ul>`;
 }
+const statusBadge = s => `<span class="badge ${s === "ok" ? "real" : s === "partial" ? "synth" : "na"}">${esc(s || NA)}</span>`;
+
 function renderExp(){
-  const root = $("#exp-root"), E = DATA.experiments;
-  if (!E.length) { root.innerHTML = `<div class="card"><h2>Henüz deney kaydı yok</h2><p><code>python src/experiment_runner.py --site</code> ile oluşturun.</p></div>`; return; }
+  const root = $("#exp-root");
+  if (!RUNS.length) { root.innerHTML = `<div class="card"><h2>Henüz deney kaydı yok</h2><p><code>bogazdeney run --site</code> ile oluşturun.</p></div>`; return; }
   root.innerHTML = `<div class="card"><div class="row"><label for="sel-run">Deney kaydı (run_id)</label>
-    <select class="inp" id="sel-run">${E.map((e, i) => `<option value="${i}">${esc(e.run_id)} · ${e.data_is_real ? "gerçek veri" : "sentetik veri"}</option>`).join("")}</select></div>
-    <div class="note">İki katman bağımsızdır: Boğaz akıntısı ile zeta sıfırları arasında <b>fiziksel bir ilişki yoktur</b>. Ortak olan yalnızca deney kaydı (<code>run_id</code>, zaman damgası) ve yöntemdir: gerçek sayısal veri + açık değişmez kontrolleri + yeniden üretilebilirlik.</div></div>
+    <select class="inp" id="sel-run">${RUNS.map((r, i) => `<option value="${i}">${esc(r.run_id)} · akışkan: ${esc(r.summary.fluid_status)} · zeta: ${esc(r.summary.zeta_status)}</option>`).join("")}</select></div>
+    <div class="note">İki katman bağımsızdır: Boğaz akıntısı ile zeta sıfırları arasında <b>fiziksel bir ilişki yoktur</b>. Ortak olan yalnızca deney kaydı (<code>run_id</code>, zaman damgası) ve yöntemdir. Kayıtlarda sentetik ya da rastgele üretilmiş değer yoktur; erişilemeyen veri <code>unavailable</code> olarak işaretlenir.</div></div>
     <div id="exp-body"></div>`;
-  $("#sel-run").onchange = e => renderRun(E[+e.target.value]);
-  renderRun(E[0]);
+  $("#sel-run").onchange = e => renderRun(RUNS[+e.target.value]);
+  renderRun(RUNS[0]);
 }
+
 function renderRun(r){
-  const F = r.layers.bosphorus_fluid_habitat, Z = r.layers.riemann_zeta_experiment, S = F.sensitivity, sp = r.config.species;
-  const real = r.data_is_real;
-  const spc = Z.spacing, smp = Z.sampler;
-  const outNames = {u_max_abs: "maks |u|", q_mean: "ort. debi", hsi_mean: "ort. HUS (" + (DATA.species[sp]?.name.split(" (")[0] || sp) + ")", impassable_frac: "geçilemez oran"};
-  const parNames = {manning_n: "Manning n", base_delta_eta: "taban Δη", setup_coeff: "rüzgâr K", temp_offset: "SST sapması"};
-  $("#exp-body").innerHTML = `
+  const F = r.layers.bosphorus_fluid_habitat, Z = r.layers.riemann_zeta_experiment, S = r.sensitivity;
+  const fOk = F.status === "ok" || F.status === "partial", zOk = Z.status === "ok";
+  let html = `
   <div class="card"><h2>Koşu özeti</h2>
     <div class="stats">
       <div class="stat"><div class="v">${r.summary.checks_passed}/${r.summary.checks_total}</div><div class="l">kontrol geçti</div></div>
-      <div class="stat"><div class="v" style="color:${real ? "var(--ok)" : "var(--warn)"}">${real ? "Gerçek" : "Sentetik"}</div><div class="l">hava/deniz verisi</div></div>
-      <div class="stat"><div class="v">${Z.zeros.n}</div><div class="l">zeta sıfırı (${esc(Z.zeros.source)})</div></div>
-      <div class="stat"><div class="v">${S.n_samples}×${Object.keys(S.by_sampler).length}</div><div class="l">tarama koşusu</div></div>
+      <div class="stat"><div class="v">${statusBadge(F.status)}</div><div class="l">A · akışkan & habitat</div></div>
+      <div class="stat"><div class="v">${statusBadge(Z.status)}</div><div class="l">B · zeta</div></div>
     </div>
-    <p class="muted">Zaman: ${esc(r.timestamp)} · şema ${esc(r.schema_version)}<br>${esc(r.summary.data_provenance)}</p>
-    ${real ? "" : `<div class="note warn">Bu koşuda gerçek hava/deniz verisi yoktu; akışkan katmanı açıkça etiketlenmiş <b>sentetik</b> senaryo (${esc(r.config.scenario)}) ile çalıştı. Gerçek veriyle koşmak için bağlantılı bir makinede <code>python src/experiment_runner.py --site</code> çalıştırın.</div>`}
+    <p class="muted">Zaman: ${esc(fmtTime(r.timestamp))} (${esc(r.timestamp)}) · şema ${esc(r.schema_version)} · paket ${esc(r.package_version || "")}<br>
+    Veri kökeni: ${esc(r.summary.data_provenance || NA)}</p>
+    <p class="muted">İndirilebilir çıktılar repoda: <code>experiments/run_${esc(r.run_id)}/</code> → record.json, record.csv, fluid_cells.csv, stations.csv, zeta_zeros.csv, checks.csv</p>
   </div>
-
-  <div class="card"><h2>A · Boğaz akışkan & habitat katmanı</h2>
-    <div class="stats">
+  <div class="card"><h2>A · Boğaz akışkan & habitat katmanı ${statusBadge(F.status)}</h2>`;
+  if (fOk) {
+    html += `<div class="stats">
       <div class="stat"><div class="v">${fmt(F.summary.u_min)}…${fmt(F.summary.u_max)}</div><div class="l">u aralığı [m/s]</div></div>
-      <div class="stat"><div class="v">${Math.round(F.summary.q_mean).toLocaleString("tr-TR")}</div><div class="l">ort. debi [m³/s]</div></div>
-      <div class="stat"><div class="v">${F.solver.n_steps}</div><div class="l">HLL zaman adımı (CFL ${F.solver.cfl})</div></div>
+      <div class="stat"><div class="v">${Math.round(F.summary.q_mean).toLocaleString("tr-TR")}</div><div class="l">ort. debi [m³/s] (tek katman)</div></div>
+      <div class="stat"><div class="v">${F.solver.n_steps}</div><div class="l">HLL adımı (CFL ${F.solver.cfl})</div></div>
+      <div class="stat"><div class="v">${esc(F.data.status === "live" ? "canlı" : "kayıtlı")}</div><div class="l">Open-Meteo · ${esc(fmtTime(F.data.retrieved_at))}</div></div>
     </div>
-    <h3>Değişmez kontrolleri</h3>${checksList(F.checks)}
-  </div>
+    ${F.data.forcing ? `<p class="muted"><b>Zorlama:</b> ${esc(F.data.forcing.explanation)}</p>` : ""}
+    ${F.unavailable_metrics && F.unavailable_metrics.length ? `<div class="note warn">Bu kayıtta unavailable: ${esc(F.unavailable_metrics.join(", "))}</div>` : ""}
+    ${F.data.missing_fields && F.data.missing_fields.length ? `<p class="muted">Yanıtta olmayan alanlar: ${esc(F.data.missing_fields.join(", "))}</p>` : ""}
+    <h3>Tür özetleri</h3>
+    <table class="t"><tr><th>Tür</th><th>ort. enerji</th><th>ort. HUS</th><th>geçilemez hücre</th></tr>
+    ${Object.entries(F.summary.species).map(([k, v]) => `<tr><td>${esc((DATA.species[k]?.name || k).split(" (")[0])}</td><td>${fmt(v.mean_energy_cost, 0)}</td><td>${v.mean_hsi == null ? NA : fmt(v.mean_hsi, 0)}</td><td>${v.impassable_cells}</td></tr>`).join("")}</table>`;
+  } else {
+    html += `<div class="note warn"><b>unavailable</b> — ${esc(F.reason || "")}<br>${(F.data.notes || []).map(esc).join("<br>")}</div>`;
+  }
+  html += `<p class="muted">${esc(F.model_parameters_note || "")}</p><h3>Değişmez kontrolleri</h3>${checksList(F.checks)}</div>`;
 
-  <div class="card"><h2>B · Riemann zeta sayısal deney katmanı</h2>
-    <div class="stats">
-      <div class="stat"><div class="v">${fmt(spc.normalized_gap.mean, 3)}</div><div class="l">ort. normalleştirilmiş aralık (beklenen ≈ 1)</div></div>
-      <div class="stat"><div class="v">${fmt(spc.ks_distance.gue_wigner, 3)}</div><div class="l">KS uzaklığı · GUE</div></div>
-      <div class="stat"><div class="v">${fmt(spc.ks_distance.poisson, 3)}</div><div class="l">KS uzaklığı · Poisson</div></div>
-      <div class="stat"><div class="v">${fmt(Z.zeros.t_last, 1)}</div><div class="l">en büyük t_n</div></div>
+  html += `<div class="card"><h2>B · Riemann zeta sayısal deney katmanı ${statusBadge(Z.status)}</h2>`;
+  if (zOk) {
+    const spc = Z.spacing;
+    html += `<div class="stats">
+      <div class="stat"><div class="v">${Z.zeros.n}</div><div class="l">sıfır · ${esc(Z.zeros.source)}</div></div>
+      <div class="stat"><div class="v">${fmt(spc.normalized_gap.mean, 3)}</div><div class="l">ort. normalleştirilmiş fark (≈ 1)</div></div>
+      <div class="stat"><div class="v">${fmt(spc.ks_distance.gue_wigner, 3)}</div><div class="l">KS · GUE</div></div>
+      <div class="stat"><div class="v">${fmt(spc.ks_distance.poisson, 3)}</div><div class="l">KS · Poisson</div></div>
     </div>
-    <h3>Sıfır aralıkları: GUE mi, Poisson mu?</h3>
+    <h3>Ardışık farklar: GUE mi, Poisson mu?</h3>
     ${histChart(spc.histogram)}
     <div class="lg"><span><i style="background:#9ecae1;height:10px"></i>gerçek sıfırlar</span><span><i style="background:#c62828"></i>GUE Wigner varsayımı</span><span><i style="background:#555"></i>Poisson (bağımsız)</span></div>
-    <p class="muted">Açılmış aralıkların dağılımı, rastgele matris teorisinin (GUE) öngördüğü "itişmeli" forma yakındır (Montgomery–Odlyzko). İlk birkaç yüz sıfırda sapmalar beklenir.</p>
+    <p class="muted">Açılmış farkların dağılımı, rastgele matris teorisinin (GUE) öngördüğü "itişmeli" forma yakındır (Montgomery–Odlyzko). İlk birkaç yüz sıfırda sapmalar beklenir. Eğriler teorik yoğunluk fonksiyonlarıdır, örneklem değildir.</p>
     <h3>Değişmez kontrolleri</h3>${checksList(Z.checks)}
     <h3>İlk sıfırlar</h3>
     <table class="t"><tr><th>n</th><th>t<sub>n</sub></th></tr>${Z.zeros.t_first.slice(0, 6).map((t, i) => `<tr><td>${i + 1}</td><td>${t.toFixed(9)}</td></tr>`).join("")}</table>
-    <p class="muted">Kaynak: ${esc(Z.zeros.source)}${Z.zeros.provenance.mpmath_version ? " " + esc(Z.zeros.provenance.mpmath_version) + ", " + esc(Z.zeros.provenance.dps) + " basamak, hesaplama " + esc(Z.zeros.provenance.computed_at) : ""} · sha256/16: <code>${esc(Z.zeros.sha256_16)}</code></p>
-  </div>
-
-  <div class="card"><h2>A × B · Deterministik hassasiyet taraması</h2>
-    <p>Belirsiz dört parametre (${Object.values(parNames).join(", ")}) iki farklı deterministik diziyle taranır: standart <b>Halton</b> ve zeta sıfırlarından türetilen <b>zeta-Kronecker</b> (u = frac(α·t<sub>n</sub>)). Zeta burada yalnızca bir sayı dizisi kaynağıdır.</p>
-    <h3>Örnekleme düzgünlüğü (L2-yıldız sapması, küçük = iyi)</h3>
-    ${barChart([
-      {label: "Halton", value: smp.halton, color: "#1565c0"},
-      {label: "zeta-Kronecker", value: smp.zeta_kronecker, color: "#6a3d9a"},
-      {label: "rastgele (20 ort.)", value: smp.random_mean, color: "#9aa5b1"}], {fmt: v => v.toFixed(4)})}
-    <p class="muted">${smp.zeta_kronecker < smp.halton ? "Bu koşuda zeta-Kronecker dizisi Halton'dan daha düzgün çıktı." : "Dürüst sonuç: bu boyut ve örnek sayısında zeta-Kronecker dizisi Halton'dan daha düzgün değil; " + (smp.zeta_kronecker < smp.random_mean ? "rastgele örneklemeden biraz daha iyi." : "rastgele örneklemeyle benzer.")} Tek boyutta {α t<sub>n</sub>} dizisinin düzgün dağıldığı bilinir (Hlawka); çok boyutlu davranış burada yalnızca deneysel olarak ölçülür.</p>
-    <h3>Standart regresyon katsayıları</h3>
-    <div class="row"><select class="inp" id="sel-out">${Object.entries(outNames).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
-    <div id="src-chart"></div>
-  </div>`;
-  const drawSrc = () => {
-    const y = $("#sel-out").value, items = [];
-    for (const [smpName, res] of Object.entries(S.by_sampler)) {
-      for (const p of Object.keys(parNames)) items.push({label: `${parNames[p]} · ${smpName === "halton" ? "H" : "ζ"}`, value: res.src[y][p], color: smpName === "halton" ? "#1565c0" : "#6a3d9a"});
+    <p class="muted">Kaynak: ${esc(Z.zeros.source)}${Z.zeros.provenance.mpmath_version ? " " + esc(Z.zeros.provenance.mpmath_version) + ", " + esc(Z.zeros.provenance.dps) + " basamak, hesaplama " + esc(Z.zeros.provenance.computed_at) : ""} · sha256/16: <code>${esc(Z.zeros.sha256_16)}</code></p>`;
+    if (Z.sampler) {
+      const smp = Z.sampler;
+      html += `<h3>Deterministik dizi düzgünlüğü (L2-yıldız sapması, küçük = iyi)</h3>
+      ${barChart([{label: "Halton", value: smp.halton, color: "#1565c0"}, {label: "zeta-Kronecker", value: smp.zeta_kronecker, color: "#6a3d9a"}], {fmt: v => v.toFixed(4)})}
+      <p class="muted">${smp.zeta_kronecker < smp.halton ? "Bu koşuda zeta-Kronecker dizisi Halton'dan daha düzgün çıktı." : "Dürüst sonuç: bu boyut ve örnek sayısında zeta-Kronecker dizisi Halton'dan daha düzgün değil."} (n = ${smp.n}, boyut = ${smp.dim}; rastgele sayı kullanılmaz.)</p>`;
     }
-    const r2 = Object.entries(S.by_sampler).map(([k, v]) => `${k === "halton" ? "Halton" : "zeta-Kronecker"} R² = ${fmt(v.src[y].r2, 2)}`).join(" · ");
-    $("#src-chart").innerHTML = barChart(items, {max: 1, fmt: v => v.toFixed(2)}) +
-      `<div class="lg"><span><i style="background:#1565c0"></i>H = Halton</span><span><i style="background:#6a3d9a"></i>ζ = zeta-Kronecker</span></div>
-       <p class="muted">${r2}. İki örnekleyici arasındaki en büyük katsayı farkı: ${fmt(S.agreement[y], 2)}. Katsayılar ±1'e yakınsa parametre çıktıyı güçlü etkiler.</p>`;
-  };
-  $("#sel-out").onchange = drawSrc; drawSrc();
+  } else {
+    html += `<div class="note warn"><b>unavailable</b> — ${esc(Z.reason || "")}</div>`;
+  }
+  html += `</div>`;
+
+  if (S && S.status === "ok") {
+    const parNames = {manning_n: "Manning n", base_delta_eta: "taban Δη", setup_coeff: "rüzgâr K", temp_offset: "SST sapması"};
+    const outNames = {u_max_abs: "maks |u|", q_mean: "ort. debi", hsi_mean: "ort. HUS", impassable_frac: "geçilemez oran"};
+    html += `<div class="card"><h2>A × B · Model parametresi hassasiyeti</h2>
+      <p>Gerçek koşullar sabit tutulup dört model parametresi iki deterministik diziyle taranır: <b>Halton</b> ve zeta sıfırlarından türetilen <b>zeta-Kronecker</b> (u = frac(α·t<sub>n</sub>)). Zeta burada yalnızca bir sayı dizisi kaynağıdır; gözlem verisi üretilmez.</p>
+      <div class="row"><select class="inp" id="sel-out">${Object.entries(outNames).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
+      <div id="src-chart"></div></div>`;
+    $("#exp-body").innerHTML = html;
+    const draw = () => {
+      const y = $("#sel-out").value, items = [], notes = [];
+      for (const [nm, res] of Object.entries(S.by_sampler)) {
+        const src = res.src[y];
+        if (!src) { notes.push(`${nm}: ${NA}`); continue; }
+        for (const p of Object.keys(parNames)) items.push({label: `${parNames[p]} · ${nm === "halton" ? "H" : "ζ"}`, value: src[p], color: nm === "halton" ? "#1565c0" : "#6a3d9a"});
+        notes.push(`${nm === "halton" ? "Halton" : "zeta-Kronecker"} R² = ${fmt(src.r2, 2)}`);
+      }
+      $("#src-chart").innerHTML = (items.length ? barChart(items, {max: 1, fmt: v => v.toFixed(2)}) : "") +
+        `<p class="muted">${notes.join(" · ")}</p>`;
+    };
+    $("#sel-out").onchange = draw; draw();
+  } else {
+    $("#exp-body").innerHTML = html;
+  }
 }
 
 /* ---------------- hakkında */
 function renderAbout(){
+  const nz = RUNS.find(r => r.layers.riemann_zeta_experiment.status === "ok")?.layers.riemann_zeta_experiment.zeros.n;
   $("#about-root").innerHTML = `
   <div class="card"><h2>Bu proje nedir?</h2>
-    <p><b>Boğaz Deney</b>, birbirinden bağımsız iki sayısal çalışmayı tek bir açık, yeniden üretilebilir deney kaydında toplar:</p>
+    <p><b>Boğaz Deney</b>, iki bağımsız gerçek veri akışını tek, yeniden üretilebilir bir deney kaydında (aynı <code>run_id</code> ve zaman damgası) yan yana tutan açık kaynak bir Python paketidir:</p>
     <ul>
-      <li><b>A · Boğaz akıntı & habitat:</b> İstanbul Boğazı'nın ~31 km'lik ekseninde 1D sığ su denklemleri (HLL Riemann çözücüsü), rüzgâr kaynaklı seviye farkı ve balık/deniz memelisi türleri için enerji maliyeti, sığınak ve habitat uygunluğu.</li>
-      <li><b>B · Riemann zeta deneyi:</b> Kritik doğru üzerindeki gerçek zeta sıfırları, aralık istatistikleri, değişmez kontrolleri ve deterministik örnekleme dizisi denemesi.</li>
+      <li><b>A · Boğaz akıntı & habitat:</b> Open-Meteo'dan gerçek rüzgâr, deniz suyu sıcaklığı ve dalga verisi; İstanbul Boğazı'nın ~31 km'lik ekseninde 1D sığ su denklemleri (HLL Riemann çözücüsü); balık ve deniz memelisi türleri için akıntı enerji maliyeti, sığınak ve habitat endeksi.</li>
+      <li><b>B · Riemann zeta:</b> Kritik doğru Re(s) = 1/2 üzerindeki gerçek zeta sıfırları (<code>mpmath.zetazero</code>), ardışık fark serileri, değişmez kontrolleri.</li>
     </ul>
+    <p>Çıktı: <code>record.json</code> ve uzun biçimli <code>record.csv</code> (+ tablo CSV'leri). Veri alınamazsa değer uydurulmaz, <code>unavailable</code> yazılır.</p>
   </div>
   <div class="card"><h2>Riemann problemi ≠ Riemann hipotezi</h2>
-    <p>İkisi de Bernhard Riemann'ın adını taşır ama farklı alanlardır.</p>
     <ul>
-      <li><b>Riemann problemi</b> (akışkanlar dinamiği): iki farklı durum yan yana geldiğinde ne olur? Çözücü her hücre sınırında bunu HLL yöntemiyle yaklaşık çözer. Baraj yıkılması bir Riemann problemidir.</li>
-      <li><b>Riemann hipotezi</b> (sayılar teorisi): zeta fonksiyonunun aşikâr olmayan tüm sıfırlarının Re(s) = 1/2 doğrusu üzerinde olduğu sanısı. 1859'dan beri çözülmemiştir.</li>
+      <li><b>Riemann problemi</b> (akışkanlar dinamiği): iki farklı durum yan yana geldiğinde ne olur? Çözücü her hücre sınırında bunu HLL yöntemiyle yaklaşık çözer.</li>
+      <li><b>Riemann hipotezi</b> (sayılar teorisi): ζ'nin aşikâr olmayan tüm sıfırlarının Re(s) = 1/2 doğrusunda olduğu sanısı; 1859'dan beri açık.</li>
     </ul>
-    <div class="note">Bu sitedeki hiçbir hesap Riemann hipotezini kanıtlamaz ya da çürütmez. İlk ${DATA.experiments[0]?.layers.riemann_zeta_experiment.zeros.n ?? "N"} sıfırın kritik doğruda olduğunu sayısal olarak doğrulamak, yüz yıldır bilinen ve çok daha büyük ölçekte yapılmış bir kontroldür.</div>
+    <div class="note">Bu sitedeki hiçbir hesap Riemann hipotezini kanıtlamaz ya da çürütmez. İlk ${nz ?? "N"} sıfırın kritik doğruda olduğunu sayısal olarak doğrulamak, çok daha büyük ölçeklerde uzun zamandır yapılmış bilinen bir kontroldür.</div>
   </div>
   <div class="card"><h2>Bağlam: yapay zekâ, zeta sıfırları ve biçimsel doğrulama</h2>
-    <p>10 Ağustos 2026'da Anthropic, Claude'un yayımlanmamış bir araştırma sürümünün Riemann hipotezini <i>çözemediğini</i> ama kritik doğru üzerindeki sıfırların oranı için bilinen alt sınırı %41,6'dan %67,2'ye yükselttiğini duyurdu. Çalışmayı Anthropic matematikçileri Levent Alpöge ve Ralph Furman inceledi; sonuç için Lean'de biçimsel bir kanıt da hazırlandı.</p>
-    <p>Bu proje o çalışmayla ilişkili değildir ve onu yeniden üretmez. Ondan aldığımız ilham yöntemseldir: iddiaları gerçek sayısal veriye bağlamak, değişmezleri açıkça kontrol etmek, olumsuz sonuçları da yayımlamak ve doğrulanabilir adımları biçimsel bir dile (Lean) taşımaya başlamak.</p>
+    <p>10 Ağustos 2026'da Anthropic, Claude'un yayımlanmamış bir araştırma sürümünün Riemann hipotezini <i>çözemediğini</i>, ancak kritik doğru üzerindeki sıfırların oranı için bilinen alt sınırı %41,6'dan %67,2'ye yükselttiğini duyurdu. Çalışmayı Anthropic matematikçileri Levent Alpöge ve Ralph Furman inceledi; sonuç için Lean'de biçimsel bir kanıt da hazırlandı.</p>
+    <p>Bu proje o çalışmayla ilişkili değildir ve onu yeniden üretmez. Ondan aldığımız ilham yöntemle ilgilidir: iddiaları gerçek sayısal veriye bağlamak, değişmezleri açıkça kontrol etmek, olumsuz sonuçları da yayımlamak ve doğrulanabilir adımları Lean'e taşımaya başlamak.</p>
     <p class="muted">Kaynaklar: <a href="https://www.anthropic.com/research/riemann-zeta" target="_blank" rel="noopener">Anthropic — Learning more about Claude's mathematical capabilities</a> · <a href="https://github.com/anthropics/zeta-23-lean" target="_blank" rel="noopener">anthropics/zeta-23-lean</a></p>
   </div>
-  <div class="card"><h2>Veri kökeni politikası</h2>
+  <div class="card"><h2>Veri politikası</h2>
     <ul>
-      <li><b>Gerçek veri:</b> Open-Meteo canlı yanıtı ya da daha önce çekilmiş bir yanıtın önbelleği. Rozet: <span class="badge real">GERÇEK VERİ</span></li>
-      <li><b>Sentetik senaryo:</b> Kuvvetli Poyraz, Lodos Ters Akıntısı ve Sakin Sonbahar profilleri ölçüm değildir; yalnızca test ve gösterim için kullanılır. Rozet: <span class="badge synth">SENTETİK</span></li>
-      <li><b>Zeta sıfırları:</b> <code>mpmath.zetazero</code> ile hesaplanır ya da Odlyzko tablosu gibi bir dosyadan okunur; köken ve özet değeri (hash) kayda yazılır.</li>
-      <li>Eksik bir alan yalnızca komşu istasyonun <i>gerçek</i> değeriyle doldurulur; uydurma değer üretilmez.</li>
+      <li>Hava/deniz: yalnızca Open-Meteo canlı yanıtı ya da önceden çekilmiş gerçek yanıtın önbelleği. Rozetler: <span class="badge real">GERÇEK · CANLI</span> <span class="badge real">GERÇEK · KAYITLI</span> <span class="badge na">VERİ YOK</span></li>
+      <li>Yanıtta olmayan alanlar doldurulmaz; deniz suyu sıcaklığı yoksa habitat skoru <code>unavailable</code> olur.</li>
+      <li>Zeta sıfırları mpmath ile hesaplanır ya da dosyadan okunur; köken ve özet değeri kaydedilir.</li>
+      <li>Paket rastgele sayı üreteci kullanmaz; tüm taramalar deterministiktir.</li>
+      <li>Kanal geometrisi ve tür parametreleri ölçüm değil, yaklaşık model parametreleridir.</li>
     </ul>
   </div>
   <div class="card"><h2>Sınırlamalar</h2>
     <ul>
-      <li>Tek katmanlı model: Boğaz'ın iki katmanlı yapısı (altta Marmara'dan kuzeye akan tuzlu su) yoktur.</li>
-      <li>Batimetri, genişlik ve tür parametreleri yaklaşıktır; kalibre edilmemiştir.</li>
-      <li>Sığınak potansiyeli, 1D modelde yanal anafor çözülmediği için dolaylı göstergelerle tahmin edilir.</li>
+      <li>Tek katmanlı model: alttaki kuzeye akıntı temsil edilmez; debi gerçeğin üzerindedir.</li>
+      <li>Batimetri, genişlik ve tür parametreleri kalibre edilmemiştir.</li>
+      <li>Sığınak potansiyeli dolaylı göstergelerle tahmin edilir.</li>
       <li>Seyir, balıkçılık yönetimi ya da mühendislik kararları için kullanılmamalıdır.</li>
     </ul>
-    <p>Kaynak kod: <a href="${esc(DATA.repo)}" target="_blank" rel="noopener">${esc(DATA.repo)}</a> · MIT lisansı · Site üretimi: ${esc(DATA.generated_at)}</p>
+    <p>Kaynak kod: <a href="${esc(DATA.repo)}" target="_blank" rel="noopener">${esc(DATA.repo)}</a> · MIT · Site üretimi: ${esc(DATA.generated_at)}</p>
   </div>`;
 }
 
 /* ---------------- başlat */
 if (typeof L === "undefined") {
-  document.getElementById("map").innerHTML = '<div style="padding:24px;text-align:center">Harita kütüphanesi (Leaflet) yüklenemedi. Bağlantınızı kontrol edin; Deney ve Hakkında sekmeleri çalışmaya devam eder.</div>';
+  document.getElementById("map").innerHTML = '<div style="padding:24px;text-align:center">Harita kütüphanesi (Leaflet) yüklenemedi. Deney ve Hakkında sekmeleri çalışmaya devam eder.</div>';
 } else { initMap(); initControls(); render(); }
 renderExp(); renderAbout();
-const h = location.hash.slice(1); if (["map", "exp", "about"].includes(h)) showTab(h);
+const h0 = location.hash.slice(1); if (["map", "exp", "about"].includes(h0)) showTab(h0);
 </script>
 </body>
 </html>
