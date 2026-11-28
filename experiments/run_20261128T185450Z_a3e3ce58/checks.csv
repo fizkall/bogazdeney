@@ -1,0 +1,11 @@
+run_id,timestamp,layer,name,passed,value,detail
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,bosphorus_fluid_habitat,selftest_well_balanced,true,1.7218912901917643e-14,"durgun su + değişken B(x), z_b(x): max|u| < 1e-10"
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,bosphorus_fluid_habitat,selftest_mass_conservation,true,1.5706279405180413e-16,duvarlı kanalda toplam hacim göreli değişimi < 1e-12
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,bosphorus_fluid_habitat,positivity,true,35.33774396756851,tüm hücrelerde h ≥ 0
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,bosphorus_fluid_habitat,finite,true,150,NaN/Inf yok
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,bosphorus_fluid_habitat,steady_state,true,0.0020575850828296544,son iki anlık görüntüde göreli debi değişimi < %1
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,riemann_zeta_experiment,strictly_increasing,true,300,t_n kesin artan olmalı
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,riemann_zeta_experiment,positive_gaps,true,0.4182238710669708,en küçük aralık > 0
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,riemann_zeta_experiment,first_zero,true,14.134725141734695,t_1 ≈ 14.134725141734693 (bilinen değer)
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,riemann_zeta_experiment,zeta_residual,true,1.8956343039733056e-13,10 örnek sıfırda max |ζ(1/2+it_n)| < 1e-08 (float64 yuvarlama hatası dahil)
+20261128T185450Z_a3e3ce58,2026-11-28T18:54:50+00:00,riemann_zeta_experiment,strip_count_matches,true,300,mpmath.nzeros(T=542.4555) kritik şeritteki sıfır sayısı = bulunan kritik doğru sıfırı sayısı (300); bu aralıkta doğru dışında sıfır yok (sonlu sayısal doğrulama)
