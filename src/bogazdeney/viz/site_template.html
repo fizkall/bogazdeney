@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a4a">
+<title>Boğaz Deney — İstanbul Boğazı akıntı & habitat · Riemann zeta deney katmanı</title>
+<meta name="description" content="İstanbul Boğazı 1D HLL akıntı ve tür habitat modeli ile ayrı bir Riemann zeta sayısal deney katmanını aynı deney kaydında birleştiren açık kaynak proje.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{
+  --ink:#10202f; --muted:#5b6b7b; --line:#e3e8ee; --bg:#f4f6f9; --card:#fff;
+  --brand:#0b2a4a; --brand2:#1565c0; --ok:#1b873f; --bad:#c62828; --warn:#b26a00;
+  --radius:14px; --shadow:0 4px 18px rgba(10,30,50,.16);
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+button,select{font:inherit;color:inherit}
+a{color:var(--brand2)}
+/* ---------- üst bar */
+header{position:fixed;inset:0 0 auto 0;height:56px;z-index:1200;background:var(--brand);color:#fff;
+  display:flex;align-items:center;gap:10px;padding:0 12px;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.logo{font-weight:800;letter-spacing:.2px;white-space:nowrap}
+.logo small{display:block;font-weight:500;font-size:11px;opacity:.75;margin-top:-2px}
+nav.tabs{margin-left:auto;display:flex;background:rgba(255,255,255,.12);border-radius:999px;padding:3px}
+nav.tabs button{border:0;background:none;color:#dce7f3;padding:7px 12px;border-radius:999px;cursor:pointer;font-size:14px;white-space:nowrap}
+nav.tabs button[aria-selected=true]{background:#fff;color:var(--brand);font-weight:700}
+main{position:fixed;inset:56px 0 0 0}
+.view{position:absolute;inset:0;display:none}
+.view.active{display:block}
+/* ---------- harita */
+#map{position:absolute;inset:0;background:#cfd8e3}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:1000;background:var(--card);
+  border-radius:var(--radius) var(--radius) 0 0;box-shadow:var(--shadow);
+  padding:6px 14px calc(12px + var(--safe-b));max-height:62vh;overflow:auto;transition:transform .25s ease}
+.sheet.collapsed{transform:translateY(calc(100% - 132px - var(--safe-b)))}
+.handle{display:block;width:100%;border:0;background:none;padding:6px 0 8px;cursor:pointer}
+.handle i{display:block;margin:auto;width:42px;height:5px;border-radius:9px;background:#c8d0d9}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+.row label{font-size:12px;color:var(--muted);width:100%;margin-bottom:-4px}
+select.inp{flex:1;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.seg{display:flex;background:#eef2f6;border-radius:10px;padding:3px;width:100%}
+.seg button{flex:1;border:0;background:none;padding:8px 4px;border-radius:8px;font-size:13.5px;cursor:pointer;color:var(--muted)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;width:100%;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 11px;font-size:13px;white-space:nowrap;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--brand2);border-color:var(--brand2);color:#fff}
+.chip .g{opacity:.7;font-size:11px;margin-left:3px}
+.chips.months .chip{padding:5px 9px;font-size:12.5px}
+.chip.season{border-color:#7cc49a}
+.seg.big button{font-size:15px;padding:10px 4px}
+.summary{width:100%;font-size:14.5px;line-height:1.5}
+.summary .big{font-size:17px;font-weight:700;margin-bottom:2px}
+.summary .bar3{display:flex;height:10px;border-radius:5px;overflow:hidden;margin:6px 0 4px}
+.summary .src{font-size:11.5px;color:var(--muted)}
+.cats{display:flex;gap:10px;flex-wrap:wrap;font-size:12.5px}
+.cats i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+details.adv{border-top:1px solid var(--line);margin-top:6px;padding-top:4px}
+details.adv summary{cursor:pointer;font-size:13.5px;color:var(--brand2);padding:6px 0;font-weight:600}
+.badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
+.badge.real{background:#e6f4ea;color:var(--ok)} .badge.synth{background:#fff3e0;color:var(--warn)}
+.peek{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.peek .title{font-weight:700;font-size:15px}
+.row.legend{display:block;width:100%}
+.legend .bar{height:10px;border-radius:5px}
+.legend .ticks{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted);margin-top:2px}
+.legend .cap{font-size:12px;margin-bottom:3px;color:var(--muted)}
+.info{background:#f6f8fb;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:13.5px;width:100%}
+.info b{font-weight:700}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px}
+.kv span:nth-child(odd){color:var(--muted)}
+.muted{color:var(--muted);font-size:12.5px}
+.toast{position:absolute;left:12px;top:12px;z-index:1100;max-width:calc(100% - 76px);
+  background:#10202f;color:#fff;padding:9px 13px;border-radius:10px;font-size:13px;box-shadow:var(--shadow);
+  opacity:0;pointer-events:none;transition:opacity .25s}
+.toast.show{opacity:.95}
+.nodata{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);z-index:900;width:min(360px,88%);
+  background:#fff;border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;font-size:14px;text-align:center}
+.nodata b{display:block;font-size:16px;margin-bottom:6px;color:var(--warn)}
+.badge.na{background:#eceff3;color:#5b6b7b}
+.arrow{color:#fff;text-shadow:0 0 3px #000,0 0 1px #000;font:bold 18px/24px sans-serif;text-align:center;width:24px}
+.leaflet-control-attribution{font-size:9.5px!important;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.leaflet-top.leaflet-right{top:4px}
+/* ---------- sayfa görünümleri */
+.page{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 14px calc(30px + var(--safe-b))}
+.wrap{max-width:900px;margin:0 auto}
+.card{background:var(--card);border-radius:var(--radius);box-shadow:0 1px 4px rgba(10,30,50,.08);padding:14px 16px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 8px} .card h3{font-size:14.5px;margin:12px 0 6px}
+.note{border-left:4px solid var(--brand2);background:#eef5fd;padding:9px 12px;border-radius:8px;font-size:13.5px}
+.note.warn{border-color:var(--warn);background:#fff6e8}
+.checks{list-style:none;padding:0;margin:0}
+.checks li{display:flex;gap:9px;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px}
+.checks li:first-child{border-top:0}
+.checks .ic{flex:0 0 22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px}
+.checks .ok{background:var(--ok)} .checks .no{background:var(--bad)}
+.checks code{font-size:12px;color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.stat{background:#f6f8fb;border-radius:10px;padding:9px 11px}
+.stat .v{font-size:19px;font-weight:800} .stat .l{font-size:12px;color:var(--muted)}
+svg.chart{width:100%;height:auto;display:block}
+svg.chart text{font:13px system-ui,sans-serif;fill:#5b6b7b}
+.lg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:4px}
+.lg i{display:inline-block;width:14px;height:4px;border-radius:2px;vertical-align:middle;margin-right:4px}
+table.t{width:100%;border-collapse:collapse;font-size:13px}
+table.t td,table.t th{padding:5px 6px;border-top:1px solid var(--line);text-align:right}
+table.t th:first-child,table.t td:first-child{text-align:left}
+.prose p{margin:.5em 0} .prose ul{padding-left:1.2em;margin:.4em 0}
+@media (min-width:900px){
+  .sheet{left:12px;right:auto;bottom:12px;top:12px;width:360px;max-height:none;border-radius:var(--radius)}
+  .sheet.collapsed{transform:none}
+  .handle{display:none}
+  .toast{left:388px;max-width:calc(100% - 460px)}
+}
+@media (max-width:420px){ nav.tabs button{padding:7px 9px;font-size:13px} .logo small{display:none} }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">Boğaz Deney<small>akıntı · habitat · zeta</small></div>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-view="map" aria-selected="true">Harita</button>
+    <button role="tab" data-view="exp" aria-selected="false">Deney &amp; Zeta</button>
+    <button role="tab" data-view="about" aria-selected="false">Hakkında</button>
+  </nav>
+</header>
+<main>
+  <!-- ================= HARİTA ================= -->
+  <section class="view active" id="view-map">
+    <div id="map" aria-label="İstanbul Boğazı haritası"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="nodata" id="nodata" hidden></div>
+    <aside class="sheet" id="sheet">
+      <button class="handle" id="handle" aria-label="Paneli aç/kapat"><i></i></button>
+      <div class="peek">
+        <div>
+          <div class="title" id="peek-title">Yaşam alanı</div>
+          <div class="muted" id="peek-sub"></div>
+        </div>
+        <span class="badge" id="prov-badge"></span>
+      </div>
+      <div class="row legend" id="legend"></div>
+      <div class="row">
+        <div class="seg big" role="group" aria-label="Harita" id="seg-mode">
+          <button data-v="live" aria-pressed="true">🐟 Yaşam</button>
+          <button data-v="breed" aria-pressed="false">🥚 Üreme</button>
+        </div>
+      </div>
+      <div class="row" id="species-row">
+        <label>Hangi canlı?</label>
+        <div class="chips" id="chips"></div>
+      </div>
+      <div class="row" id="month-row" hidden>
+        <label>Ay</label>
+        <div class="chips months" id="months"></div>
+      </div>
+      <div class="row"><div class="summary" id="summary"></div></div>
+      <div class="row"><div class="info" id="cell-info">Haritada bir yere dokunun.</div></div>
+      <details class="adv" id="adv">
+        <summary>Ayrıntılı görünüm ve veri</summary>
+        <div class="row">
+          <div class="seg" role="group" aria-label="Ayrıntılı görünüm" id="seg-view">
+            <button data-v="speed" aria-pressed="false">Akıntı</button>
+            <button data-v="cost" aria-pressed="false">Enerji</button>
+            <button data-v="hsi" aria-pressed="false">Habitat</button>
+            <button data-v="shelter" aria-pressed="false">Sığınak</button>
+          </div>
+        </div>
+        <div class="row">
+          <label for="sel-scn">Ölçüm zamanı (gerçek veri)</label>
+          <select class="inp" id="sel-scn"></select>
+        </div>
+        <div class="row"><div class="muted" id="scn-desc"></div></div>
+        <div class="row">
+          <label for="sel-base">Altlık harita</label>
+          <select class="inp" id="sel-base"></select>
+        </div>
+        <div class="row muted">Kıyı çizgisi: © OpenStreetMap katkıcıları (ODbL). Tek katmanlı, kesit ortalamalı model; Boğaz'ın alt (kuzeye) akıntısı temsil edilmez. Derinlik ve tür parametreleri yaklaşıktır.</div>
+      </details>
+    </aside>
+  </section>
+
+  <!-- ================= DENEY ================= -->
+  <section class="view" id="view-exp"><div class="page"><div class="wrap" id="exp-root"></div></div></section>
+
+  <!-- ================= HAKKINDA ================= -->
+  <section class="view" id="view-about"><div class="page"><div class="wrap prose" id="about-root"></div></div></section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script>
+"use strict";
+const DATA = /*__DATA__*/null;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = (v, d = 2) => (v == null || isNaN(v)) ? "—" : Number(v).toFixed(d);
+
+/* ---------------- renk ölçekleri */
+const PAL = {
+  speed: ["#2c7bb6","#abd9e9","#ffffbf","#fdae61","#d7191c"],
+  cost: ["#1a9850","#a6d96a","#fee08b","#f46d43","#a50026"],
+  hsi: ["#a50026","#f46d43","#fee08b","#a6d96a","#1a9850"],
+  shelter: ["#f2f0f7","#cbc9e2","#9e9ac8","#756bb1","#54278f"],
+};
+function hex(c){return [1,3,5].map(i=>parseInt(c.slice(i,i+2),16));}
+function ramp(cols, t){
+  t = Math.max(0, Math.min(1, t)); const n = cols.length - 1, i = Math.min(n - 1, Math.floor(t * n)), f = t * n - i;
+  const a = hex(cols[i]), b = hex(cols[i+1]);
+  return "rgb(" + a.map((x,k)=>Math.round(x + (b[k]-x)*f)).join(",") + ")";
+}
+
+/* ---------------- durum */
+const RUNS = DATA.runs;                                   // en yeni önce
+const mapKeys = RUNS.map(r => r.run_id).filter(id => DATA.maps[id]);
+const state = {run: mapKeys[0] || null, view: "live", sp: "lufer", cell: null, month: null};
+const geomFor = id => DATA.geometry[String(id && DATA.maps[id] ? DATA.maps[id].n : Object.keys(DATA.geometry)[0])];
+let G = geomFor(state.run);
+const isNum = v => typeof v === "number" && isFinite(v);
+const NA = "unavailable";
+
+/* ---------------- sekmeler */
+document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => showTab(b.dataset.view));
+function showTab(v){
+  document.querySelectorAll("nav.tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.view === v));
+  document.querySelectorAll(".view").forEach(el => el.classList.toggle("active", el.id === "view-" + v));
+  if (v === "map" && window.map) setTimeout(() => map.invalidateSize(), 50);
+  if (location.hash !== "#" + v) history.replaceState(null, "", "#" + v);
+}
+
+/* ---------------- harita */
+let map, polys = [], polyLayer, arrows, refugeLayer, stationLayer, labelLayer, selOutline, renderer;
+function toast(msg, ms = 4200){
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), ms);
+}
+
+const BASES = [
+  {id:"esri_img", name:"Uydu (Esri)", url:"https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", attr:"© Esri, Maxar"},
+  {id:"esri_gray", name:"Açık gri (Esri)", url:"https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", attr:"© Esri"},
+  {id:"osm", name:"OpenStreetMap", url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png", attr:"© OpenStreetMap katkıcıları"},
+  {id:"none", name:"Altlık yok (yalnızca veri)", url:null},
+];
+let baseIdx = 0, baseLayer = null, tileStat = {ok:0, err:0}, baseTimer = null, autoFallback = true;
+function setBase(i){
+  if (baseLayer) { map.removeLayer(baseLayer); baseLayer = null; }
+  clearTimeout(baseTimer);
+  baseIdx = i; $("#sel-base").value = String(i);
+  const b = BASES[i];
+  if (!b.url) { map.getContainer().style.background = "#dde4ec"; return; }
+  tileStat = {ok:0, err:0};
+  baseLayer = L.tileLayer(b.url, {attribution: b.attr, maxZoom: 18, crossOrigin: true});
+  baseLayer.on("tileload", () => tileStat.ok++);
+  baseLayer.on("tileerror", () => { tileStat.err++; checkBase(); });
+  baseLayer.addTo(map);
+  baseTimer = setTimeout(checkBase, 7000, true);
+}
+function checkBase(timeout){
+  if (!autoFallback) return;
+  const failing = tileStat.ok === 0 && (tileStat.err >= 4 || (timeout && tileStat.err > 0) || (timeout && !navigator.onLine));
+  if (!failing) return;
+  const cur = BASES[baseIdx].name, next = baseIdx + 1;
+  if (next < BASES.length - 1) { toast(`“${cur}” yüklenemedi → “${BASES[next].name}” deneniyor`); setBase(next); }
+  else { toast("Altlık harita yüklenemedi (bağlantı ya da engelleme). Veriler altlık olmadan gösteriliyor.", 6500); setBase(BASES.length - 1); }
+}
+
+function buildPolys(){
+  if (polyLayer) map.removeLayer(polyLayer);
+  polyLayer = L.layerGroup().addTo(map); polys = [];
+  for (let i = 0; i < G.n; i++) {
+    const p = L.polygon(G.poly[i], {renderer, stroke: false, fillOpacity: .82, fillColor: "#b8c2cc"});
+    p.on("click", () => selectCell(i)); p.addTo(polyLayer); polys.push(p);
+  }
+  labelLayer.clearLayers();
+  G.labels.forEach(l => L.circleMarker([l.lat, l.lon], {radius: 3.5, color: "#10202f", weight: 1, fillColor: "#fff", fillOpacity: 1})
+    .bindTooltip(`${esc(l.name)} · ${l.km.toFixed(1)} km`).addTo(labelLayer));
+}
+
+function initMap(){
+  map = L.map("map", {zoomControl: false, preferCanvas: true});
+  L.control.zoom({position: "topright"}).addTo(map);
+  L.control.scale({position: "topright", imperial: false}).addTo(map);
+  const allPts = G.poly.flat();
+  const lats = allPts.map(p => p[0]), lons = allPts.map(p => p[1]);
+  map.fitBounds([[Math.min(...lats), Math.min(...lons)], [Math.max(...lats), Math.max(...lons)]],
+    {paddingBottomRight: [0, window.innerWidth < 900 ? 150 : 0], paddingTopLeft: [window.innerWidth >= 900 ? 380 : 10, 10]});
+  const sel = $("#sel-base");
+  sel.innerHTML = BASES.map((b, i) => `<option value="${i}">${esc(b.name)}</option>`).join("");
+  sel.onchange = () => { autoFallback = false; setBase(+sel.value); };
+  setBase(0);
+  renderer = L.canvas({padding: .3});
+  selOutline = L.polygon([[0,0]], {color: "#fff", weight: 3, fill: false, interactive: false});
+  labelLayer = L.layerGroup().addTo(map);
+  buildPolys();
+  arrows = L.layerGroup().addTo(map);
+  refugeLayer = L.layerGroup().addTo(map);
+  stationLayer = L.layerGroup().addTo(map);
+  window.addEventListener("online", () => { autoFallback = true; toast("Bağlantı geri geldi; altlık yeniden deneniyor."); setBase(0); });
+}
+
+const M = () => state.run ? DATA.maps[state.run] : null;
+const AYLAR = ["Ocak","Şubat","Mart","Nisan","Mayıs","Haziran","Temmuz","Ağustos","Eylül","Ekim","Kasım","Aralık"];
+const LIVE = {iyi: ["#2e9d5b", "İyi yaşam alanı"], orta: ["#f2c14e", "Orta"], zor: ["#d9534f", "Zor (güçlü akıntı)"]};
+const BREED = [["#2e9d5b", "Uygun"], ["#a6d96a", "Kısmen uygun"], ["#e8ecef", "Uygun değil"], ["#b8c2cc", "Üreme dönemi değil"]];
+const spName = k => DATA.species[k].name.split(" (")[0];
+function speciesData(){ const m = M(); return m && m.species[state.sp]; }
+function seasonFactor(info, month){
+  if (!info) return 0;
+  if (info.months.includes(month)) return 1;
+  const prev = (month + 10) % 12 + 1, next = month % 12 + 1;
+  return (info.months.includes(prev) || info.months.includes(next)) ? 0.5 : 0;
+}
+function breedClass(v, f){
+  if (f === 0) return 3;
+  return v >= 45 ? 0 : v >= 20 ? 1 : 2;
+}
+function nearestLabel(i){
+  let best = null, bd = 1e9;
+  for (const l of G.labels) { const d = Math.abs(l.km - G.x_km[i]); if (d < bd) { bd = d; best = l; } }
+  return best ? best.name.replace(/\s*\(.*\)/, "") : `${G.x_km[i].toFixed(1)} km`;
+}
+
+/* değer → renk (ayrıntılı görünümler) */
+function values(){
+  const m = M(); if (!m) return [];
+  if (state.view === "speed") return m.u.map(v => isNum(v) ? Math.abs(v) : null);
+  return speciesData()[state.view];
+}
+function scale(){
+  if (state.view === "speed") {
+    let mx = 0; for (const k of mapKeys) for (const v of DATA.maps[k].u) if (isNum(v)) mx = Math.max(mx, Math.abs(v));
+    return {min: 0, max: Math.max(0.5, Math.ceil(mx * 2) / 2), cap: "Akıntı hızı |u| [m/s]"};
+  }
+  const sp = DATA.species[state.sp].name;
+  return {min: 0, max: 100, cap: {cost: `Enerji maliyeti — ${sp} (0 kolay · 100 geçilemez)`,
+    hsi: `Habitat uygunluk skoru — ${sp}`, shelter: `Sığınak / anafor potansiyeli — ${sp}`}[state.view]};
+}
+
+function colorsFor(m){
+  const spd = speciesData();
+  if (state.view === "live") return spd.living.map(c => (LIVE[c] || ["#b8c2cc"])[0]);
+  if (state.view === "breed") {
+    const f = seasonFactor(spd.breed_info, state.month);
+    return (spd.breed_habitat || []).map(v => BREED[breedClass(v * f, f)][0]);
+  }
+  const vals = values(), sc = scale(), pal = PAL[state.view];
+  return vals.map(v => isNum(v) ? ramp(pal, (v - sc.min) / (sc.max - sc.min)) : "#b8c2cc");
+}
+
+function renderLegend(){
+  const L0 = $("#legend");
+  if (state.view === "live") {
+    L0.innerHTML = `<div class="cats">${Object.values(LIVE).map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join("")}</div>`;
+  } else if (state.view === "breed") {
+    L0.innerHTML = `<div class="cats">${BREED.map(([c, t]) => `<span><i style="background:${c};border:1px solid #cfd6de"></i>${t}</span>`).join("")}</div>`;
+  } else {
+    const sc = scale(), pal = PAL[state.view], vals = values();
+    if (vals.every(v => !isNum(v))) { L0.innerHTML = `<div class="cap">${esc(sc.cap)}: <b>unavailable</b></div>`; return; }
+    const ticks = [0, .25, .5, .75, 1].map(f => sc.min + f * (sc.max - sc.min));
+    L0.innerHTML = `<div class="cap">${esc(sc.cap)}</div><div class="bar" style="background:linear-gradient(90deg,${pal.join(",")})"></div>
+      <div class="ticks">${ticks.map(t => `<span>${sc.max <= 5 ? +t.toFixed(2) : t.toFixed(0)}</span>`).join("")}</div>`;
+  }
+}
+
+function renderSummary(m){
+  const spd = speciesData(), name = spName(state.sp), el = $("#summary");
+  if (state.view === "live") {
+    const n = spd.living.length, cnt = {iyi: 0, orta: 0, zor: 0};
+    spd.living.forEach(c => cnt[c] = (cnt[c] || 0) + 1);
+    const pct = k => Math.round(100 * cnt[k] / n);
+    let worst = 0; m.u.forEach((v, i) => { if (Math.abs(v) > Math.abs(m.u[worst])) worst = i; });
+    el.innerHTML = `<div class="big">${name} için Boğaz'ın %${pct("iyi")}'i iyi bir yaşam alanı</div>
+      <div class="bar3">${["iyi", "orta", "zor"].map(k => `<span style="width:${pct(k)}%;background:${LIVE[k][0]}"></span>`).join("")}</div>
+      <div>İyi %${pct("iyi")} · Orta %${pct("orta")} · Zor %${pct("zor")}</div>
+      <div class="src">En güçlü akıntı: ${esc(nearestLabel(worst))} (${fmt(Math.abs(m.u[worst]), 1)} m/s). ${spd.summary.hsi_status === "unavailable" ? "Deniz suyu sıcaklığı yok; sınıflar yalnızca akıntıya göre." : `Su sıcaklığı ${fmt(Math.min(...m.temp.filter(isNum)), 1)}–${fmt(Math.max(...m.temp.filter(isNum)), 1)} °C.`}</div>`;
+  } else if (state.view === "breed") {
+    const info = spd.breed_info;
+    if (!info) { el.innerHTML = `<div class="big">${name}: üreme verisi yok</div>`; return; }
+    const f = seasonFactor(info, state.month), ay = AYLAR[state.month - 1];
+    const verb = info.kind === "yavrulama" ? "yavrular" : "yumurtlar";
+    const head = f === 1 ? `${ay}: ${name} üreme döneminde` : f === 0.5 ? `${ay}: üreme döneminin kıyısında` : `${ay}: ${name} için üreme dönemi değil`;
+    const open = info.habitat === "acik_deniz" ? `<div class="src">Asıl üreme alanı Boğaz değil; ${esc(info.where)}</div>` : `<div class="src">${esc(info.where)}</div>`;
+    el.innerHTML = `<div class="big">${esc(head)}</div>
+      <div>${name} genellikle <b>${esc(info.months_text)}</b> arasında ${verb}.</div>${open}
+      <div class="src">Kaynak: <a href="${esc(info.url)}" target="_blank" rel="noopener">${esc(info.source)}</a>. Haritadaki renkler gözlenmiş yumurtlama yeri değil; sakin su + sığınak üzerinden basit bir gösterge (akıntı bugünkü ölçümden).</div>`;
+  } else {
+    el.innerHTML = `<div class="src">Ayrıntılı görünüm: ${esc(scale().cap)}. Basit haritaya dönmek için yukarıdan Yaşam ya da Üreme'yi seçin.</div>`;
+  }
+}
+
+function render(){
+  const m = M(), nd = $("#nodata");
+  arrows.clearLayers(); refugeLayer.clearLayers(); stationLayer.clearLayers();
+  const b = $("#prov-badge");
+  if (!m) {
+    polys.forEach(p => p.setStyle({fillColor: "#b8c2cc", color: "#b8c2cc", weight: 1, stroke: true}));
+    const last = RUNS[0];
+    nd.hidden = false;
+    nd.innerHTML = `<b>Gerçek akıntı verisi yok</b>${RUNS.length ? `Son kayıt (${esc(last.run_id)}) akışkan katmanı: <code>${esc(last.layers.bosphorus_fluid_habitat.status)}</code>.<br><span class="muted">${esc(last.layers.bosphorus_fluid_habitat.reason || "")}</span>` : "Henüz deney kaydı yok."}<br><span class="muted">Değer uydurulmaz. Kanal yalnızca geometri olarak gri çizilir.</span>`;
+    b.className = "badge na"; b.textContent = "VERİ YOK";
+    $("#peek-title").textContent = "Veri yok"; $("#peek-sub").textContent = "Open-Meteo canlı/önbellek verisi yok";
+    $("#legend").innerHTML = ""; $("#summary").innerHTML = ""; $("#scn-desc").textContent = "";
+    $("#cell-info").textContent = "Veri yok.";
+    return;
+  }
+  nd.hidden = true;
+  if (state.month == null) state.month = m.month || (new Date().getMonth() + 1);
+  const cols = colorsFor(m);
+  polys.forEach((p, i) => p.setStyle({fillColor: cols[i], color: cols[i], weight: 1, stroke: true, fillOpacity: .85, opacity: .85}));
+  renderLegend();
+  if (state.view === "speed") {
+    const sc = scale(), step = Math.max(1, Math.round(G.n / 16));
+    for (let i = Math.floor(step / 2); i < G.n; i += step) {
+      if (!isNum(m.u[i])) continue;
+      const [[a1, o1], [a2, o2]] = G.seg[i];
+      const br = Math.atan2((o2 - o1) * Math.cos(a1 * Math.PI / 180), a2 - a1) * 180 / Math.PI + (m.u[i] < 0 ? 180 : 0);
+      const sz = 13 + 11 * Math.min(Math.abs(m.u[i]) / sc.max, 1);
+      L.marker(G.center[i], {interactive: false, icon: L.divIcon({className: "", iconSize: [24, 24], iconAnchor: [12, 12],
+        html: `<div class="arrow" style="transform:rotate(${br.toFixed(0)}deg);font-size:${sz.toFixed(0)}px">↑</div>`})}).addTo(arrows);
+    }
+  }
+  const spd = speciesData();
+  if (state.view === "live" || state.view === "shelter") {
+    spd.refuges.forEach(i => L.circleMarker(G.center[i], {radius: 7 + spd.shelter[i] / 9, color: "#fff", weight: 2, fillColor: "#6a3d9a", fillOpacity: .92})
+      .on("click", () => selectCell(i)).bindTooltip(`Dinlenme noktası · ${esc(nearestLabel(i))}`).addTo(refugeLayer));
+  }
+  if (state.view !== "live" && state.view !== "breed") {
+    DATA.stations.forEach(st => {
+      const o = m.stations[st.key]; if (!o) return;
+      const f = (v, d, u) => isNum(v) ? v.toFixed(d) + u : `<i>${NA}</i>`;
+      const rows = [["SST", f(o.sst_c, 1, " °C")], ["Rüzgâr", f(o.wind_speed_ms, 1, " m/s") + " · " + f(o.wind_direction_deg, 0, "°")],
+        ["Dalga", f(o.wave_height_m, 1, " m")], ["Hava", f(o.air_temp_c, 1, " °C")], ["Ölçüm zamanı", esc(o.time || NA)]];
+      L.circleMarker([st.lat, st.lon], {radius: 8, color: "#fff", weight: 2, fillColor: "#1565c0", fillOpacity: 1})
+        .bindPopup(`<b>${esc(st.name)}</b><br><span style="color:#1b873f">Open-Meteo · ${m.data_status === "live" ? "canlı" : "kayıtlı"}</span>
+          <div class="kv" style="margin-top:4px">${rows.map(r => `<span>${r[0]}</span><span>${r[1]}</span>`).join("")}</div>`).addTo(stationLayer);
+    });
+  }
+  const titles = {live: "Yaşam alanı", breed: "Üreme alanı", speed: "Akıntı hızı", cost: "Enerji maliyeti", hsi: "Habitat uygunluğu", shelter: "Sığınak potansiyeli"};
+  $("#peek-title").textContent = titles[state.view] + (state.view === "speed" ? "" : " · " + spName(state.sp));
+  $("#peek-sub").textContent = `Ölçüm: ${fmtTime(m.retrieved_at)}`;
+  b.className = "badge real"; b.textContent = m.data_status === "live" ? "GERÇEK VERİ" : "GERÇEK · KAYITLI";
+  b.title = m.provenance + " · " + (m.retrieved_at || "");
+  $("#scn-desc").innerHTML = (m.forcing ? `<b>Rüzgâr ve seviye:</b> ${esc(m.forcing.explanation)}<br>` : "") +
+    `<span>${esc(m.provenance)} · çekilme ${esc(m.retrieved_at || NA)}</span>` +
+    (m.missing_fields.length ? `<br><span>Eksik alanlar (unavailable): ${esc(m.missing_fields.join(", "))}</span>` : "");
+  $("#species-row").style.display = state.view === "speed" ? "none" : "";
+  $("#month-row").hidden = state.view !== "breed";
+  if (state.view === "breed") renderMonths();
+  document.querySelectorAll("#seg-mode button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === state.view));
+  document.querySelectorAll("#seg-view button").forEach(x => x.setAttribute("aria-pressed", x.dataset.v === state.view));
+  renderSummary(m);
+  if (state.cell != null && state.cell < G.n) selectCell(state.cell, true);
+}
+
+function renderMonths(){
+  const info = speciesData().breed_info;
+  $("#months").innerHTML = AYLAR.map((a, i) => {
+    const mo = i + 1, inS = info && info.months.includes(mo);
+    return `<button class="chip ${inS ? "season" : ""}" data-m="${mo}" aria-pressed="${mo === state.month}">${a.slice(0, 3)}${inS ? " •" : ""}</button>`;
+  }).join("");
+  document.querySelectorAll("#months .chip").forEach(c => c.onclick = () => { state.month = +c.dataset.m; render(); });
+  const sel = $(`#months .chip[data-m="${state.month}"]`); if (sel) sel.scrollIntoView({block: "nearest", inline: "center"});
+}
+
+function fmtTime(iso){
+  if (!iso) return NA;
+  try { return new Date(iso).toLocaleString("tr-TR", {dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Istanbul"}); }
+  catch (e) { return iso; }
+}
+
+function selectCell(i, silent){
+  const m = M(); if (!m || i < 0 || i >= G.n) return;
+  state.cell = i;
+  const spd = speciesData(), name = spName(state.sp);
+  selOutline.setLatLngs(G.poly[i]).addTo(map);
+  const v = (x, d, u = "") => isNum(x) ? x.toFixed(d) + u : NA;
+  const liv = {iyi: "iyi", orta: "orta", zor: "zor"}[spd.living[i]] || NA;
+  const f = seasonFactor(spd.breed_info, state.month);
+  const bc = spd.breed_habitat ? BREED[breedClass(spd.breed_habitat[i] * f, f)][1].toLowerCase() : NA;
+  $("#cell-info").innerHTML = `<b>${esc(nearestLabel(i))}</b> <span class="muted">· ${G.x_km[i].toFixed(1)} km</span>
+    <div class="kv" style="margin-top:4px">
+      <span>${esc(name)} için</span><span>yaşam: <b>${liv}</b> · üreme (${AYLAR[state.month - 1]}): <b>${esc(bc)}</b></span>
+      <span>Akıntı</span><span>${v(Math.abs(m.u[i]), 1, " m/s")} ${isNum(m.u[i]) ? (m.u[i] >= 0 ? "güneye" : "kuzeye") : ""}</span>
+      <span>Su</span><span>${v(m.temp[i], 1, " °C")} · derinlik ~${v(m.h[i], 0, " m")} · genişlik ${v(G.width[i], 0, " m")}</span>
+    </div>`;
+  if (!silent && window.innerWidth < 900) $("#sheet").classList.remove("collapsed");
+}
+
+function initControls(){
+  const sel = $("#sel-scn");
+  sel.innerHTML = mapKeys.length
+    ? mapKeys.map(k => `<option value="${k}">${esc(fmtTime(DATA.maps[k].retrieved_at))} — ${DATA.maps[k].data_status === "live" ? "canlı" : "kayıtlı"}</option>`).join("")
+    : `<option>Gerçek veri içeren kayıt yok</option>`;
+  sel.disabled = !mapKeys.length;
+  sel.onchange = () => {
+    state.run = sel.value; state.month = null;
+    const g = geomFor(state.run);
+    if (g !== G) { G = g; state.cell = null; map.removeLayer(selOutline); buildPolys(); }
+    render();
+  };
+  document.querySelectorAll("#seg-mode button, #seg-view button").forEach(b => b.onclick = () => { state.view = b.dataset.v; render(); });
+  $("#chips").innerHTML = Object.entries(DATA.species).map(([k, s]) =>
+    `<button class="chip" data-k="${k}" aria-pressed="${k === state.sp}">${esc(spName(k))}<span class="g">${s.group === "memeli" ? "yunus" : ""}</span></button>`).join("");
+  document.querySelectorAll("#chips .chip").forEach(c => c.onclick = () => {
+    state.sp = c.dataset.k;
+    document.querySelectorAll("#chips .chip").forEach(x => x.setAttribute("aria-pressed", x === c));
+    render();
+  });
+  $("#handle").onclick = () => $("#sheet").classList.toggle("collapsed");
+  if (window.innerWidth < 900) $("#sheet").classList.add("collapsed");
+}
+
+/* ---------------- grafik yardımcıları (SVG) */
+function barChart(items, opt = {}){
+  // items: [{label, value, color}]
+  const W = 400, rowH = 28, pad = 120, H = items.length * rowH + 24;
+  const max = opt.max ?? Math.max(...items.map(d => Math.abs(d.value)), 1e-9);
+  const signed = items.some(d => d.value < 0);
+  const x0 = signed ? pad + (W - pad - 64) / 2 + 20 : pad, span = signed ? (W - pad - 64) / 2 : (W - pad - 64);
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">`;
+  if (signed) s += `<line x1="${x0}" x2="${x0}" y1="0" y2="${H - 18}" stroke="#c8d0d9"/>`;
+  items.forEach((d, i) => {
+    const y = i * rowH + 4, w = Math.abs(d.value) / max * span, x = d.value >= 0 ? x0 : x0 - w;
+    s += `<text x="${pad - 8}" y="${y + 15}" text-anchor="end">${esc(d.label)}</text>
+      <rect x="${x}" y="${y + 3}" width="${Math.max(w, 1)}" height="${rowH - 10}" rx="3" fill="${d.color || "#1565c0"}"/>
+      <text x="${d.value >= 0 ? x + w + 5 : x - 5}" y="${y + 15}" text-anchor="${d.value >= 0 ? "start" : "end"}">${opt.fmt ? opt.fmt(d.value) : d.value.toFixed(3)}</text>`;
+  });
+  return s + "</svg>";
+}
+function histChart(h){
+  const W = 400, H = 210, L0 = 10, B = 172, R = 12, T = 8;
+  const xs = h.bin_centers, dx = xs[1] - xs[0], xmax = xs[xs.length - 1] + dx / 2;
+  const ymax = Math.max(...h.density, ...h.gue_wigner, 1) * 1.1;
+  const X = v => L0 + v / xmax * (W - L0 - R), Y = v => B - v / ymax * (B - T);
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Normalleştirilmiş sıfır aralıkları histogramı">`;
+  h.density.forEach((d, i) => s += `<rect x="${X(xs[i] - dx / 2) + 1}" y="${Y(d)}" width="${X(dx) - L0 - 2}" height="${B - Y(d)}" fill="#9ecae1"/>`);
+  const line = (arr, col, dash) => `<polyline fill="none" stroke="${col}" stroke-width="2.4" ${dash ? 'stroke-dasharray="6 4"' : ""} points="${arr.map((v, i) => X(xs[i]) + "," + Y(v)).join(" ")}"/>`;
+  s += line(h.gue_wigner, "#c62828") + line(h.poisson, "#555", true);
+  s += `<line x1="${L0}" x2="${W - R}" y1="${B}" y2="${B}" stroke="#999"/>`;
+  for (let v = 0; v <= xmax + 1e-9; v += 0.5) s += `<text x="${X(v)}" y="${B + 18}" text-anchor="middle">${v.toFixed(1)}</text>`;
+  s += `<text x="${W / 2}" y="${H - 1}" text-anchor="middle">normalleştirilmiş aralık s</text>`;
+  return s + "</svg>";
+}
+
+/* ---------------- deney paneli */
+function checksList(cs){
+  if (!cs || !cs.length) return `<p class="muted">Kontrol yok.</p>`;
+  return `<ul class="checks">${cs.map(c => `<li><span class="ic ${c.passed ? "ok" : "no"}">${c.passed ? "✓" : "✗"}</span>
+    <div><b>${esc(c.name)}</b> <code>${esc(typeof c.value === "number" ? (Math.abs(c.value) < 1e-3 && c.value !== 0 ? c.value.toExponential(2) : +c.value.toFixed(6)) : c.value)}</code><br><span class="muted">${esc(c.detail)}</span></div></li>`).join("")}</ul>`;
+}
+const statusBadge = s => `<span class="badge ${s === "ok" ? "real" : s === "partial" ? "synth" : "na"}">${esc(s || NA)}</span>`;
+
+function renderExp(){
+  const root = $("#exp-root");
+  if (!RUNS.length) { root.innerHTML = `<div class="card"><h2>Henüz deney kaydı yok</h2><p><code>bogazdeney run --site</code> ile oluşturun.</p></div>`; return; }
+  root.innerHTML = `<div class="card"><div class="row"><label for="sel-run">Deney kaydı (run_id)</label>
+    <select class="inp" id="sel-run">${RUNS.map((r, i) => `<option value="${i}">${esc(r.run_id)} · akışkan: ${esc(r.summary.fluid_status)} · zeta: ${esc(r.summary.zeta_status)}</option>`).join("")}</select></div>
+    <div class="note">İki katman bağımsızdır: Boğaz akıntısı ile zeta sıfırları arasında <b>fiziksel bir ilişki yoktur</b>. Ortak olan yalnızca deney kaydı (<code>run_id</code>, zaman damgası) ve yöntemdir. Kayıtlarda sentetik ya da rastgele üretilmiş değer yoktur; erişilemeyen veri <code>unavailable</code> olarak işaretlenir.</div></div>
+    <div id="exp-body"></div>`;
+  $("#sel-run").onchange = e => renderRun(RUNS[+e.target.value]);
+  renderRun(RUNS[0]);
+}
+
+function renderRun(r){
+  const F = r.layers.bosphorus_fluid_habitat, Z = r.layers.riemann_zeta_experiment, S = r.sensitivity;
+  const fOk = F.status === "ok" || F.status === "partial", zOk = Z.status === "ok";
+  let html = `
+  <div class="card"><h2>Koşu özeti</h2>
+    <div class="stats">
+      <div class="stat"><div class="v">${r.summary.checks_passed}/${r.summary.checks_total}</div><div class="l">kontrol geçti</div></div>
+      <div class="stat"><div class="v">${statusBadge(F.status)}</div><div class="l">A · akışkan & habitat</div></div>
+      <div class="stat"><div class="v">${statusBadge(Z.status)}</div><div class="l">B · zeta</div></div>
+    </div>
+    <p class="muted">Zaman: ${esc(fmtTime(r.timestamp))} (${esc(r.timestamp)}) · şema ${esc(r.schema_version)} · paket ${esc(r.package_version || "")}<br>
+    Veri kökeni: ${esc(r.summary.data_provenance || NA)}</p>
+    <p class="muted">İndirilebilir çıktılar repoda: <code>experiments/run_${esc(r.run_id)}/</code> → record.json, record.csv, fluid_cells.csv, stations.csv, zeta_zeros.csv, checks.csv</p>
+  </div>
+  <div class="card"><h2>A · Boğaz akışkan & habitat katmanı ${statusBadge(F.status)}</h2>`;
+  if (fOk) {
+    html += `<div class="stats">
+      <div class="stat"><div class="v">${fmt(F.summary.u_min)}…${fmt(F.summary.u_max)}</div><div class="l">u aralığı [m/s]</div></div>
+      <div class="stat"><div class="v">${Math.round(F.summary.q_mean).toLocaleString("tr-TR")}</div><div class="l">ort. debi [m³/s] (tek katman)</div></div>
+      <div class="stat"><div class="v">${F.solver.n_steps}</div><div class="l">HLL adımı (CFL ${F.solver.cfl})</div></div>
+      <div class="stat"><div class="v">${esc(F.data.status === "live" ? "canlı" : "kayıtlı")}</div><div class="l">Open-Meteo · ${esc(fmtTime(F.data.retrieved_at))}</div></div>
+    </div>
+    ${F.data.forcing ? `<p class="muted"><b>Zorlama:</b> ${esc(F.data.forcing.explanation)}</p>` : ""}
+    ${F.unavailable_metrics && F.unavailable_metrics.length ? `<div class="note warn">Bu kayıtta unavailable: ${esc(F.unavailable_metrics.join(", "))}</div>` : ""}
+    ${F.data.missing_fields && F.data.missing_fields.length ? `<p class="muted">Yanıtta olmayan alanlar: ${esc(F.data.missing_fields.join(", "))}</p>` : ""}
+    <h3>Tür özetleri</h3>
+    <table class="t"><tr><th>Tür</th><th>ort. enerji</th><th>ort. HUS</th><th>geçilemez hücre</th></tr>
+    ${Object.entries(F.summary.species).map(([k, v]) => `<tr><td>${esc((DATA.species[k]?.name || k).split(" (")[0])}</td><td>${fmt(v.mean_energy_cost, 0)}</td><td>${v.mean_hsi == null ? NA : fmt(v.mean_hsi, 0)}</td><td>${v.impassable_cells}</td></tr>`).join("")}</table>`;
+  } else {
+    html += `<div class="note warn"><b>unavailable</b> — ${esc(F.reason || "")}<br>${(F.data.notes || []).map(esc).join("<br>")}</div>`;
+  }
+  html += `<p class="muted">${esc(F.model_parameters_note || "")}</p><h3>Değişmez kontrolleri</h3>${checksList(F.checks)}</div>`;
+
+  html += `<div class="card"><h2>B · Riemann zeta sayısal deney katmanı ${statusBadge(Z.status)}</h2>`;
+  if (zOk) {
+    const spc = Z.spacing;
+    html += `<div class="stats">
+      <div class="stat"><div class="v">${Z.zeros.n}</div><div class="l">sıfır · ${esc(Z.zeros.source)}</div></div>
+      <div class="stat"><div class="v">${fmt(spc.normalized_gap.mean, 3)}</div><div class="l">ort. normalleştirilmiş fark (≈ 1)</div></div>
+      <div class="stat"><div class="v">${fmt(spc.ks_distance.gue_wigner, 3)}</div><div class="l">KS · GUE</div></div>
+      <div class="stat"><div class="v">${fmt(spc.ks_distance.poisson, 3)}</div><div class="l">KS · Poisson</div></div>
+    </div>
+    <h3>Ardışık farklar: GUE mi, Poisson mu?</h3>
+    ${histChart(spc.histogram)}
+    <div class="lg"><span><i style="background:#9ecae1;height:10px"></i>gerçek sıfırlar</span><span><i style="background:#c62828"></i>GUE Wigner varsayımı</span><span><i style="background:#555"></i>Poisson (bağımsız)</span></div>
+    <p class="muted">Açılmış farkların dağılımı, rastgele matris teorisinin (GUE) öngördüğü "itişmeli" forma yakındır (Montgomery–Odlyzko). İlk birkaç yüz sıfırda sapmalar beklenir. Eğriler teorik yoğunluk fonksiyonlarıdır, örneklem değildir.</p>
+    <h3>Değişmez kontrolleri</h3>${checksList(Z.checks)}
+    <h3>İlk sıfırlar</h3>
+    <table class="t"><tr><th>n</th><th>t<sub>n</sub></th></tr>${Z.zeros.t_first.slice(0, 6).map((t, i) => `<tr><td>${i + 1}</td><td>${t.toFixed(9)}</td></tr>`).join("")}</table>
+    <p class="muted">Kaynak: ${esc(Z.zeros.source)}${Z.zeros.provenance.mpmath_version ? " " + esc(Z.zeros.provenance.mpmath_version) + ", " + esc(Z.zeros.provenance.dps) + " basamak, hesaplama " + esc(Z.zeros.provenance.computed_at) : ""} · sha256/16: <code>${esc(Z.zeros.sha256_16)}</code></p>`;
+    if (Z.sampler) {
+      const smp = Z.sampler;
+      html += `<h3>Deterministik dizi düzgünlüğü (L2-yıldız sapması, küçük = iyi)</h3>
+      ${barChart([{label: "Halton", value: smp.halton, color: "#1565c0"}, {label: "zeta-Kronecker", value: smp.zeta_kronecker, color: "#6a3d9a"}], {fmt: v => v.toFixed(4)})}
+      <p class="muted">${smp.zeta_kronecker < smp.halton ? "Bu koşuda zeta-Kronecker dizisi Halton'dan daha düzgün çıktı." : "Dürüst sonuç: bu boyut ve örnek sayısında zeta-Kronecker dizisi Halton'dan daha düzgün değil."} (n = ${smp.n}, boyut = ${smp.dim}; rastgele sayı kullanılmaz.)</p>`;
+    }
+  } else {
+    html += `<div class="note warn"><b>unavailable</b> — ${esc(Z.reason || "")}</div>`;
+  }
+  html += `</div>`;
+
+  if (S && S.status === "ok") {
+    const parNames = {manning_n: "Manning n", base_delta_eta: "taban Δη", setup_coeff: "rüzgâr K", temp_offset: "SST sapması"};
+    const outNames = {u_max_abs: "maks |u|", q_mean: "ort. debi", hsi_mean: "ort. HUS", impassable_frac: "geçilemez oran"};
+    html += `<div class="card"><h2>A × B · Model parametresi hassasiyeti</h2>
+      <p>Gerçek koşullar sabit tutulup dört model parametresi iki deterministik diziyle taranır: <b>Halton</b> ve zeta sıfırlarından türetilen <b>zeta-Kronecker</b> (u = frac(α·t<sub>n</sub>)). Zeta burada yalnızca bir sayı dizisi kaynağıdır; gözlem verisi üretilmez.</p>
+      <div class="row"><select class="inp" id="sel-out">${Object.entries(outNames).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join("")}</select></div>
+      <div id="src-chart"></div></div>`;
+    $("#exp-body").innerHTML = html;
+    const draw = () => {
+      const y = $("#sel-out").value, items = [], notes = [];
+      for (const [nm, res] of Object.entries(S.by_sampler)) {
+        const src = res.src[y];
+        if (!src) { notes.push(`${nm}: ${NA}`); continue; }
+        for (const p of Object.keys(parNames)) items.push({label: `${parNames[p]} · ${nm === "halton" ? "H" : "ζ"}`, value: src[p], color: nm === "halton" ? "#1565c0" : "#6a3d9a"});
+        notes.push(`${nm === "halton" ? "Halton" : "zeta-Kronecker"} R² = ${fmt(src.r2, 2)}`);
+      }
+      $("#src-chart").innerHTML = (items.length ? barChart(items, {max: 1, fmt: v => v.toFixed(2)}) : "") +
+        `<p class="muted">${notes.join(" · ")}</p>`;
+    };
+    $("#sel-out").onchange = draw; draw();
+  } else {
+    $("#exp-body").innerHTML = html;
+  }
+}
+
+/* ---------------- hakkında */
+function renderAbout(){
+  const nz = RUNS.find(r => r.layers.riemann_zeta_experiment.status === "ok")?.layers.riemann_zeta_experiment.zeros.n;
+  $("#about-root").innerHTML = `
+  <div class="card"><h2>Bu proje nedir?</h2>
+    <p><b>Boğaz Deney</b>, iki bağımsız gerçek veri akışını tek, yeniden üretilebilir bir deney kaydında (aynı <code>run_id</code> ve zaman damgası) yan yana tutan açık kaynak bir Python paketidir:</p>
+    <ul>
+      <li><b>A · Boğaz akıntı & habitat:</b> Open-Meteo'dan gerçek rüzgâr, deniz suyu sıcaklığı ve dalga verisi; İstanbul Boğazı'nın ~31 km'lik ekseninde 1D sığ su denklemleri (HLL Riemann çözücüsü); balık ve deniz memelisi türleri için akıntı enerji maliyeti, sığınak ve habitat endeksi.</li>
+      <li><b>B · Riemann zeta:</b> Kritik doğru Re(s) = 1/2 üzerindeki gerçek zeta sıfırları (<code>mpmath.zetazero</code>), ardışık fark serileri, değişmez kontrolleri.</li>
+    </ul>
+    <p>Çıktı: <code>record.json</code> ve uzun biçimli <code>record.csv</code> (+ tablo CSV'leri). Veri alınamazsa değer uydurulmaz, <code>unavailable</code> yazılır.</p>
+  </div>
+  <div class="card"><h2>Riemann problemi ≠ Riemann hipotezi</h2>
+    <ul>
+      <li><b>Riemann problemi</b> (akışkanlar dinamiği): iki farklı durum yan yana geldiğinde ne olur? Çözücü her hücre sınırında bunu HLL yöntemiyle yaklaşık çözer.</li>
+      <li><b>Riemann hipotezi</b> (sayılar teorisi): ζ'nin aşikâr olmayan tüm sıfırlarının Re(s) = 1/2 doğrusunda olduğu sanısı; 1859'dan beri açık.</li>
+    </ul>
+    <div class="note">Bu sitedeki hiçbir hesap Riemann hipotezini kanıtlamaz ya da çürütmez. İlk ${nz ?? "N"} sıfırın kritik doğruda olduğunu sayısal olarak doğrulamak, çok daha büyük ölçeklerde uzun zamandır yapılmış bilinen bir kontroldür.</div>
+  </div>
+  <div class="card"><h2>Bağlam: yapay zekâ, zeta sıfırları ve biçimsel doğrulama</h2>
+    <p>10 Ağustos 2026'da Anthropic, Claude'un yayımlanmamış bir araştırma sürümünün Riemann hipotezini <i>çözemediğini</i>, ancak kritik doğru üzerindeki sıfırların oranı için bilinen alt sınırı %41,6'dan %67,2'ye yükselttiğini duyurdu. Çalışmayı Anthropic matematikçileri Levent Alpöge ve Ralph Furman inceledi; sonuç için Lean'de biçimsel bir kanıt da hazırlandı.</p>
+    <p>Bu proje o çalışmayla ilişkili değildir ve onu yeniden üretmez. Ondan aldığımız ilham yöntemle ilgilidir: iddiaları gerçek sayısal veriye bağlamak, değişmezleri açıkça kontrol etmek, olumsuz sonuçları da yayımlamak ve doğrulanabilir adımları Lean'e taşımaya başlamak.</p>
+    <p class="muted">Kaynaklar: <a href="https://www.anthropic.com/research/riemann-zeta" target="_blank" rel="noopener">Anthropic — Learning more about Claude's mathematical capabilities</a> · <a href="https://github.com/anthropics/zeta-23-lean" target="_blank" rel="noopener">anthropics/zeta-23-lean</a></p>
+  </div>
+  <div class="card"><h2>Veri politikası</h2>
+    <ul>
+      <li>Hava/deniz: yalnızca Open-Meteo canlı yanıtı ya da önceden çekilmiş gerçek yanıtın önbelleği. Rozetler: <span class="badge real">GERÇEK · CANLI</span> <span class="badge real">GERÇEK · KAYITLI</span> <span class="badge na">VERİ YOK</span></li>
+      <li>Yanıtta olmayan alanlar doldurulmaz; deniz suyu sıcaklığı yoksa habitat skoru <code>unavailable</code> olur.</li>
+      <li>Zeta sıfırları mpmath ile hesaplanır ya da dosyadan okunur; köken ve özet değeri kaydedilir.</li>
+      <li>Paket rastgele sayı üreteci kullanmaz; tüm taramalar deterministiktir.</li>
+      <li>Kanal ekseni ve genişliği OpenStreetMap kıyı çizgisinden ölçülür (© OpenStreetMap katkıcıları, ODbL). Derinlik ve tür parametreleri ölçüm değil, yaklaşık model parametreleridir.</li>
+      <li>Üreme ayları yayımlanmış çalışmalardan alınır (kaynak her türün kartında). Üreme haritası gözlenmiş yumurtlama alanı değil, sakin su + sığınak üzerinden basit bir göstergedir.</li>
+    </ul>
+  </div>
+  <div class="card"><h2>Sınırlamalar</h2>
+    <ul>
+      <li>Tek katmanlı model: alttaki kuzeye akıntı temsil edilmez; debi gerçeğin üzerindedir.</li>
+      <li>Batimetri, genişlik ve tür parametreleri kalibre edilmemiştir.</li>
+      <li>Sığınak potansiyeli dolaylı göstergelerle tahmin edilir.</li>
+      <li>Seyir, balıkçılık yönetimi ya da mühendislik kararları için kullanılmamalıdır.</li>
+    </ul>
+    <p>Kaynak kod: <a href="${esc(DATA.repo)}" target="_blank" rel="noopener">${esc(DATA.repo)}</a> · MIT · Site üretimi: ${esc(DATA.generated_at)}</p>
+  </div>`;
+}
+
+/* ---------------- başlat */
+if (typeof L === "undefined") {
+  document.getElementById("map").innerHTML = '<div style="padding:24px;text-align:center">Harita kütüphanesi (Leaflet) yüklenemedi. Deney ve Hakkında sekmeleri çalışmaya devam eder.</div>';
+} else { initMap(); initControls(); render(); }
+renderExp(); renderAbout();
+const h0 = location.hash.slice(1); if (["map", "exp", "about"].includes(h0)) showTab(h0);
+</script>
+</body>
+</html>

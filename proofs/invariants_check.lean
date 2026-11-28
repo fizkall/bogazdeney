@@ -9,7 +9,7 @@ Bu dosya YALNIZCA kayıttaki sayı dizisinin kesin artan olduğunu ve en küçü
 ölçekli aralığın 1219290 > 0 olduğunu doğrular. Sayıların gerçekten
 ζ(1/2 + i t) = 0 sağladığının ya da Riemann hipotezinin kanıtı DEĞİLDİR.
 
-Yeniden üretmek için: `python -c "import sys; sys.path.insert(0,'src'); import zeta_module as z; z.export_lean_invariants(z.load_zeros(300))"`
+Yeniden üretmek için: `bogazdeney lean --zeros 300 --n 30`
 -/
 
 namespace BogazDeney.ZetaData

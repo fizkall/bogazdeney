@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from solver import (BoundaryCondition, ShallowWater1D, SolverConfig,
+from bogazdeney.solver import (BoundaryCondition, ShallowWater1D, SolverConfig,
                     bosphorus_geometry, from_functions, hll_flux, run_bosphorus,
                     uniform_channel)
 

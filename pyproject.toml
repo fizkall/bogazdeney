@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bogazdeney"
+version = "0.2.0"
+description = "İstanbul Boğazı 1D HLL akıntı/habitat modeli ile Riemann zeta sayısal deney katmanını tek kayıtta birleştiren araç"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+authors = [{ name = "Fizkall Productions" }]
+dependencies = ["numpy>=1.24", "mpmath>=1.3"]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.7"]
+test = ["pytest>=7.0"]
+
+[project.scripts]
+bogazdeney = "bogazdeney.cli:main"
+
+[project.urls]
+Repository = "https://github.com/fizkall/bogazdeney"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+bogazdeney = ["data/*.json", "viz/*.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
