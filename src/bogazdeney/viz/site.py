@@ -16,6 +16,8 @@ import numpy as np
 
 from ..adapters.stations import STATIONS
 from ..ecology import SPECIES
+from ..ecology.breeding import BREEDING, breeding_layer, living_category
+from ..fluid import _istanbul_month
 from ..record import load_records
 from ..solver import bosphorus_geometry
 from .geo import AxisMapper
@@ -47,7 +49,8 @@ def geometry_payload(n_cells: int) -> dict:
                        "km": round(x0 / 1000, 2)})
     r5 = lambda v: round(float(v), 5)  # noqa: E731
     return {"n": geo.n_cells, "x_km": np.round(geo.x_centers / 1000, 3).tolist(),
-            "width": np.round(geo.width_cells, 0).tolist(),
+            "width": np.round(geo.width_raw_cells, 0).tolist(),
+            "geometry_source": getattr(geo, "source", ""),
             "poly": [[[r5(a), r5(b)] for a, b in s.polygon] for s in shapes],
             "center": [[r5(s.center[0]), r5(s.center[1])] for s in shapes],
             "seg": [[[r5(a), r5(b)] for a, b in s.segment] for s in shapes],
@@ -65,12 +68,23 @@ def map_payload(rec: dict) -> dict:
         if f"{k}_energy_cost" not in cells[0]:
             continue
         sh = np.array([np.nan if v is None else v for v in col(f"{k}_shelter")], float)
+        br = (F.get("breeding") or {}).get(k)
+        living = col(f"{k}_living")
+        if living[0] is None:   # eski şema: yaşam sınıfı ve üreme göstergesi kayıttaki değerlerden türetilir
+            living = living_category(col(f"{k}_hsi"), col(f"{k}_energy_cost"))
+        if br is None and k in BREEDING:
+            br = breeding_layer(k, col(f"{k}_energy_cost"), col(f"{k}_shelter"),
+                                _istanbul_month(F["data"].get("retrieved_at")))
         species[k] = {"cost": col(f"{k}_energy_cost"), "hsi": col(f"{k}_hsi"),
                       "shelter": col(f"{k}_shelter"), "passable": col(f"{k}_passable"),
+                      "living": living,
+                      "breed_habitat": br["habitat_index"] if br else None,
+                      "breed_info": br["info"] if br else None,
                       "refuges": _local_maxima(sh, 20.0, max(3, n // 15)),
                       "summary": F["summary"]["species"].get(k, {})}
     d = F["data"]
     return {"n": n, "status": F["status"], "data_status": d["status"],
+            "month": _istanbul_month(d.get("retrieved_at")),
             "provenance": d["provenance"], "retrieved_at": d["retrieved_at"],
             "notes": d.get("notes", []), "missing_fields": d.get("missing_fields", []),
             "forcing": d.get("forcing"), "stations": d.get("stations", {}),

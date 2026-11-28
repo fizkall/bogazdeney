@@ -19,6 +19,7 @@ import numpy as np
 from .adapters.provider import Conditions
 from .adapters.wind_forcing import mean_wind, wind_to_boundary
 from .ecology import SPECIES, compute_all_species, compute_habitat, get_species
+from .ecology.breeding import BREEDING, breeding_layer, living_category
 from .solver import (BoundaryCondition, ShallowWater1D, SolverConfig, bosphorus_geometry,
                      from_functions, run_bosphorus)
 from .solver.bosphorus_data import BOSPHORUS_KNOTS
@@ -36,6 +37,18 @@ SWEEP_BOUNDS: Dict[str, List[float]] = {
 MODEL_PARAMETERS_NOTE = (
     "Kanal geometrisi (genişlik/batimetri) ve tür parametreleri yayımlanmış kaba "
     "büyüklüklerden türetilmiş yaklaşık MODEL PARAMETRELERİDİR; ölçüm verisi değildir.")
+
+
+def _istanbul_month(iso: Optional[str]) -> int:
+    """Verinin çekildiği anın İstanbul saatine göre ayı."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        t = datetime.fromisoformat(iso) if iso else datetime.now(timezone.utc)
+    except ValueError:
+        t = datetime.now(timezone.utc)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return (t.astimezone(timezone(timedelta(hours=3)))).month   # Türkiye: sabit UTC+3
 
 
 def _check(name, passed, value, detail) -> dict:
@@ -99,14 +112,21 @@ def fluid_layer(cond: Conditions, n_cells: int = 150, hours: float = 12.0,
     frac = (geo.x_centers - geo.x_faces[0]) / geo.length
     temp = cond.temperature_profile(frac)
     lat, lon = AxisMapper().latlon_at(frac)
-    habitats = compute_all_species(f["x"], f["u"], f["h"], geo.width_cells, temp,
+    # sığınak/koy hesabı GERÇEK kıyı genişliğiyle (akış genişliği yumuşatılmıştır)
+    habitats = compute_all_species(f["x"], f["u"], f["h"], geo.width_raw_cells, temp,
                                    lat=lat, lon=lon)
     hsi_ok = temp is not None
+    month = _istanbul_month(cond.retrieved_at)
+    breeding = {k: breeding_layer(k, r.array("energy_cost"), r.array("shelter"), month)
+                for k, r in habitats.items() if k in BREEDING}
+    living = {k: living_category([c.hsi for c in r.cells], [c.energy_cost for c in r.cells])
+              for k, r in habitats.items()}
     cells = []
     for i in range(n_cells):
         row = {"index": i, "x_km": round(float(f["x"][i]) / 1000, 4),
                "lat": round(float(lat[i]), 6), "lon": round(float(lon[i]), 6),
-               "width_m": round(float(geo.width_cells[i]), 2),
+               "width_m": round(float(geo.width_raw_cells[i]), 2),
+               "flow_width_m": round(float(geo.width_cells[i]), 2),
                "bed_m": round(float(geo.bed_cells[i]), 2),
                "depth_m": round(float(f["h"][i]), 4), "u_ms": round(float(f["u"][i]), 5),
                "discharge_m3s": round(float(f["Q"][i]), 2),
@@ -117,11 +137,16 @@ def fluid_layer(cond: Conditions, n_cells: int = 150, hours: float = 12.0,
             row[f"{k}_shelter"] = c.shelter
             row[f"{k}_hsi"] = c.hsi
             row[f"{k}_passable"] = c.passable
+            row[f"{k}_living"] = living[k][i]
+            if k in breeding:
+                row[f"{k}_breeding_now"] = breeding[k]["now_index"][i]
         cells.append(row)
 
     return {
         **base, "status": "ok" if hsi_ok else "partial",
         "unavailable_metrics": [] if hsi_ok else ["sst_c", "temperature_suitability", "hsi"],
+        "flow_width_note": ("Çözücü ~3 km pencereyle yumuşatılmış akış genişliği kullanır; "
+                            "width_m gerçek kıyıdan ölçülen genişliktir (koylar dahil)."),
         "temperature_method": ("istasyon SST değerlerinin eksen boyunca doğrusal enterpolasyonu"
                                if hsi_ok else "unavailable (SST yok)"),
         "solver": {"scheme": "1D FV, HLL + hidrostatik yeniden yapılandırma, SSP-RK2",
@@ -133,6 +158,11 @@ def fluid_layer(cond: Conditions, n_cells: int = 150, hours: float = 12.0,
                     "q_mean": float(np.mean(f["Q"])),
                     "species": {k: r.summary() for k, r in habitats.items()}},
         "species_parameters": {k: s.to_dict() for k, s in SPECIES.items()},
+        "breeding": {k: {kk: vv for kk, vv in b.items() if kk != "now_index"}
+                     for k, b in breeding.items()},
+        "breeding_note": ("Üreme ayları yayımlanmış çalışmalardan; harita göstergesi "
+                          "(sakin su + sığınak) × mevsim katsayısı basit bir MODEL "
+                          "göstergesidir, gözlenmiş yumurtlama alanı değildir."),
         "cells": cells,
         "checks": (solver_selftests() if selftests else []) + run_checks(sim),
     }
@@ -190,7 +220,7 @@ def sensitivity_sweep(cond: Conditions, zeros: Optional[np.ndarray], species: st
                                 manning_n=p["manning_n"], wind_stress=fc.wind_stress_pa,
                                 geometry=geo)
             f = sim.final()
-            hab = compute_habitat(f["x"], f["u"], f["h"], geo.width_cells,
+            hab = compute_habitat(f["x"], f["u"], f["h"], geo.width_raw_cells,
                                   None if T0 is None else T0 + p["temp_offset"], sp)
             rows.append({**p, "u_max_abs": float(np.max(np.abs(f["u"]))),
                          "q_mean": float(np.mean(f["Q"])),

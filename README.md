@@ -8,7 +8,7 @@ tek bir kayda (JSON + CSV) yazar:
 
 | Katman | Girdi (gerçek veri) | Hesap | Çıktı |
 |---|---|---|---|
-| **A · `bosphorus_fluid_habitat`** | Open-Meteo Weather + Marine API: rüzgâr hızı/yönü, deniz suyu sıcaklığı, dalga, hava sıcaklığı (3 istasyon) | rüzgâr → Karadeniz–Marmara seviye farkı → **1D HLL Riemann çözücüsü** (sığ su denklemleri) → tür bazlı enerji maliyeti, sığınak potansiyeli, habitat uygunluğu | hücre başına u, h, debi, SST, 7 tür için 4 metrik |
+| **A · `bosphorus_fluid_habitat`** | Open-Meteo Weather + Marine API: rüzgâr hızı/yönü, deniz suyu sıcaklığı, dalga, hava sıcaklığı (3 istasyon) · OpenStreetMap kıyı çizgisi | rüzgâr → Karadeniz–Marmara seviye farkı → **1D HLL Riemann çözücüsü** (sığ su denklemleri) → tür bazlı enerji maliyeti, sığınak potansiyeli, habitat uygunluğu, yaşam sınıfı ve üreme göstergesi | hücre başına u, h, debi, SST, 7 tür için metrikler |
 | **B · `riemann_zeta_experiment`** | `mpmath.zetazero(n)` ile hesaplanan kritik doğru (Re s = ½) sıfırları | ardışık farklar, ortalama yoğunlukla normalleştirilmiş farklar, GUE/Poisson karşılaştırması, değişmez kontrolleri | n, tₙ, tₙ₊₁ − tₙ, normalleştirilmiş fark |
 
 ### İlkeler
@@ -52,7 +52,7 @@ bogazdeney site                    # experiments/ altındaki kayıtlardan site/i
 bogazdeney lean                    # proofs/invariants_check.lean dosyasını sıfır verisinden üret
 bogazdeney species                 # tür parametrelerini listele
 python -m bogazdeney run …         # aynı CLI
-pytest -q                          # 58 test; ağ gerektirmez
+pytest -q                          # 66 test; ağ gerektirmez
 ```
 
 `run` çıkış kodları: `0` iki katman `ok` ya da `partial`, `3` en az bir katman `unavailable`.
@@ -118,6 +118,14 @@ Eksik değerler boş bırakılmaz, `unavailable` yazılır. Kısaltılmış örn
 
 ### A · Akıntı ve habitat
 
+- **Kanal geometrisi (gerçek kıyı):** `src/bogazdeney/data/bosphorus_coastline.json`, OpenStreetMap
+  `natural=coastline` verisidir (`scripts/fetch_coastline.py`, © OpenStreetMap katkıcıları, ODbL).
+  Eksen boyunca her kesitte eksene dik bir doğru çizilir. Bu doğrunun kıyıyla kesiştiği iki nokta
+  bulunur ve eksen bu iki kıyının ortasına oturtulur (`solver/channel_fit.py`). Eksen uzunluğu
+  ≈ 29,5 km, en dar kesit ≈ 750 m (Rumeli Hisarı–Anadolu Hisarı).
+- **Akış genişliği:** Koylar akışı taşımayan "ölü bölgelerdir". Hücreden hücreye sıçrayan genişlik
+  1. derece şemada yapay enerji kaybı üretir. Bu yüzden çözücü ~3 km pencereyle yumuşatılmış
+  genişliği kullanır. Gerçek kıyı genişliği (`width_m`) sığınak/koy hesabında kullanılır.
 - **Veri:** Open-Meteo `current` uç noktaları, üç istasyonda (Karadeniz girişi, Kandilli–Bebek,
   Marmara çıkışı). Her başarılı çekim zaman damgasıyla önbelleğe yazılır.
 - **Sınır koşulu:** Rüzgârın Boğaz ekseni (≈204°) boyunca bileşeni W_a, gerilmesi
@@ -132,7 +140,16 @@ Eksik değerler boş bırakılmaz, `unavailable` yazılır. Kısaltılmış örn
   oranından hesaplanır. Sığınak potansiyeli hız kontrastı, yakındaki hız gradyanı ve daralma
   sonrası genişleme gibi vekil göstergelerden gelir. Habitat skoru = 0,45·(1 − maliyet) +
   0,35·sıcaklık uygunluğu + 0,20·sığınak.
-- **Model parametreleri:** Kanal genişliği/batimetrisi ve tür eşikleri yayımlanmış kaba
+- **Son kullanıcı haritaları:** Sitedeki basit görünüm iki haritadan oluşur:
+  - **Yaşam:** habitat skoruna göre üç sınıf: iyi (≥ 60), orta (40–60), zor (< 40). SST yoksa
+    sınıflar enerji maliyetinden çıkar.
+  - **Üreme:** Üreme/yavrulama ayları yayımlanmış çalışmalardan alınır; kaynaklar
+    `ecology/breeding.py` dosyasında ve her kayıtta yazılıdır. Haritadaki gösterge
+    100·(0,5·sakin su + 0,5·sığınak) × mevsim katsayısıdır (üreme ayı 1, komşu ay 0,5, diğer 0).
+    Açık denizde yumurtlayan türlerde (lüfer, palamut, istavrit, kefal) Boğaz asıl üreme alanı
+    olmadığı için gösterge 0,3 ile ölçeklenir. Bu basit bir **model göstergesidir**, gözlenmiş
+    yumurtlama alanı değildir.
+- **Model parametreleri:** Batimetri ve tür eşikleri yayımlanmış kaba
   büyüklüklerden türetilmiş yaklaşık değerlerdir; ölçüm verisi değildir. Kayıtta
   `model_parameters_note` ve `species_parameters` alanlarında açıkça yazılır.
 
@@ -219,8 +236,10 @@ src/bogazdeney/
   solver/               1D HLL sığ su çözücüsü ve Boğaz geometrisi
   ecology/              tür profilleri ve habitat metrikleri
   viz/                  eksen → koordinat eşlemesi, statik site
-  data/                 zeros_mpmath_300.json (gerçek hesaplanmış sıfırlar)
-tests/                  58 birim testi (ağ yok; HTTP yanıtları test çiftleri)
+  data/                 zeros_mpmath_300.json (gerçek hesaplanmış sıfırlar),
+                        bosphorus_coastline.json (OSM kıyı çizgisi)
+scripts/                fetch_coastline.py (OSM Overpass)
+tests/                  66 birim testi (ağ yok; HTTP yanıtları test çiftleri)
 examples/               validate_solver.py (Stoker karşılaştırması, grafik)
 experiments/            run_<run_id>/ kayıtları, schema_example.json
 proofs/                 Lean 4 iskeletleri
@@ -246,4 +265,5 @@ proofs/                 Lean 4 iskeletleri
 ## Lisans ve atıf
 
 Kod: [MIT](LICENSE). Hava ve deniz verisi: [Open-Meteo](https://open-meteo.com/) (CC BY 4.0).
+Kıyı çizgisi: © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları (ODbL 1.0).
 Altlık haritalar: © Esri, © OpenStreetMap katkıcıları.
