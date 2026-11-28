@@ -1,0 +1,43 @@
+{
+  "name": "lodos_ters_akinti",
+  "title": "Lodos Ters Akıntısı (Orkoz)",
+  "season": "Kış",
+  "description": "Güneybatıdan uzun süre esen sert lodos Marmara'da suyu yığar; seviye farkı tersine döner ve yüzey akıntısı yer yer kuzeye çevrilir. Balıkçıların 'orkoz' dediği durum.",
+  "base_delta_eta_m": 0.3,
+  "stations": {
+    "karadeniz": {
+      "sst_c": 10.8,
+      "wave_height_m": 1.2,
+      "wave_direction_deg": 215,
+      "wave_period_s": 5.0,
+      "current_velocity_ms": 0.3,
+      "current_direction_deg": 30,
+      "wind_speed_ms": 15.0,
+      "wind_direction_deg": 220,
+      "air_temp_c": 11.0
+    },
+    "orta": {
+      "sst_c": 11.9,
+      "wave_height_m": 0.8,
+      "wave_direction_deg": 215,
+      "wave_period_s": 4.0,
+      "current_velocity_ms": 0.5,
+      "current_direction_deg": 25,
+      "wind_speed_ms": 17.0,
+      "wind_direction_deg": 215,
+      "air_temp_c": 12.5
+    },
+    "marmara": {
+      "sst_c": 12.8,
+      "wave_height_m": 2.2,
+      "wave_direction_deg": 220,
+      "wave_period_s": 6.0,
+      "current_velocity_ms": 0.4,
+      "current_direction_deg": 30,
+      "wind_speed_ms": 18.0,
+      "wind_direction_deg": 220,
+      "air_temp_c": 13.5
+    }
+  },
+  "note": "Senaryo değerleri tipik büyüklükleri temsil eden sentetik, illüstratif değerlerdir; ölçüm değildir."
+}

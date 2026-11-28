@@ -1,0 +1,526 @@
+{
+  "_comment": "Tek bir run_id için örnek çıktı yapısı. Gerçek bir koşudan (run_20261128T144140Z_46cfa1bb.json) kısaltılarak üretilmiştir; diziler \"…\" ile kesildi. Bu koşuda hava/deniz verisi SENTETİK senaryodur (data_is_real=false).",
+  "schema_version": "1.0",
+  "run_id": "20261128T144140Z_46cfa1bb",
+  "timestamp": "2026-11-28T14:41:40+00:00",
+  "config": {
+    "species": "lufer",
+    "mode": "auto",
+    "scenario": "sakin_sonbahar",
+    "allow_synthetic": true,
+    "n_cells": 120,
+    "hours": 12.0,
+    "n_zeros": 300,
+    "zeros_file": null,
+    "sweep_samples": 16,
+    "sweep_cells": 80,
+    "sweep_hours": 8.0,
+    "samplers": [
+      "halton",
+      "zeta_kronecker"
+    ]
+  },
+  "data_is_real": false,
+  "disclaimer": "Akışkan/habitat katmanı ile zeta katmanı arasında fiziksel bir ilişki yoktur; yalnızca aynı deney kaydını paylaşırlar.",
+  "layers": {
+    "bosphorus_fluid_habitat": {
+      "layer": "bosphorus_fluid_habitat",
+      "data": {
+        "source": "offline-fallback",
+        "provenance": "SENTETİK senaryo (canlı/önbellek veri yok; otomatik düşüş)",
+        "is_real_data": false,
+        "scenario": "sakin_sonbahar",
+        "retrieved_at": "2026-11-28T14:41:41+00:00",
+        "notes": [
+          "Canlı veri alınamadı: https://marine-api.open-meteo.com/v1/marine: <urlopen error Tunnel connection failed: 403 Forbidden (agent proxy: no rule or network setting allows this host)>",
+          "Kayıtlı önbellek yok.",
+          "SENTETİK senaryo kullanıldı: 'sakin_sonbahar' (ölçüm değildir)."
+        ],
+        "forcing": {
+          "eta_north": 0.36414470714297575,
+          "eta_south": 0.0,
+          "delta_eta": 0.36414470714297575,
+          "wind_along_ms": 2.980281312038494,
+          "wind_stress_pa": 0.014144707142975773,
+          "wind_name": "Yıldız (K)",
+          "regime": "normal",
+          "explanation": "Yıldız (K) 3.0 m/s; eksen bileşeni +3.0 m/s, τ = +0.014 Pa → Δη = +0.35 +0.01 = +0.36 m. Normal kuzey→güney yüzey akıntısı."
+        },
+        "stations": {
+          "karadeniz": {
+            "station_key": "karadeniz",
+            "time": null,
+            "sst_c": 17.4,
+            "wave_height_m": 0.6,
+            "wave_direction_deg": 20,
+            "wave_period_s": 4.5,
+            "current_velocity_ms": 0.5,
+            "current_direction_deg": 205,
+            "wind_speed_ms": 3.5,
+            "wind_direction_deg": 20,
+            "air_temp_c": 18.5,
+            "filled_from_fallback": []
+          },
+          "orta": {
+            "station_key": "orta",
+            "time": null,
+            "sst_c": 17.8,
+            "wave_height_m": 0.2,
+            "wave_direction_deg": 20,
+            "wave_period_s": 2.5,
+            "current_velocity_ms": 1.1,
+            "current_direction_deg": 200,
+            "wind_speed_ms": 3.0,
+            "wind_direction_deg": 15,
+            "air_temp_c": 19.5,
+            "filled_from_fallback": []
+          },
+          "marmara": {
+            "station_key": "marmara",
+            "time": null,
+            "sst_c": 18.6,
+            "wave_height_m": 0.3,
+            "wave_direction_deg": 30,
+            "wave_period_s": 3.0,
+            "current_velocity_ms": 0.7,
+            "current_direction_deg": 210,
+            "wind_speed_ms": 2.5,
+            "wind_direction_deg": 30,
+            "air_temp_c": 20.0,
+            "filled_from_fallback": []
+          }
+        }
+      },
+      "solver": {
+        "scheme": "1D FV, HLL + hidrostatik yeniden yapılandırma, SSP-RK2",
+        "cfl": 0.45,
+        "n_cells": 120,
+        "spinup_hours": 12.0,
+        "n_steps": 12278,
+        "dt_min": 0.2267194265859871,
+        "dt_max": 3.642400508051472
+      },
+      "summary": {
+        "u_min": 0.5072607680843271,
+        "u_max": 1.828193401749291,
+        "q_mean": 100977.95337298987,
+        "species": {
+          "lufer": {
+            "mean_hsi": 58.1,
+            "mean_energy_cost": 53.18,
+            "impassable_cells": 0,
+            "best_cells": [
+              0,
+              1,
+              2,
+              3,
+              4
+            ],
+            "top_refuges": [
+              78,
+              79,
+              80,
+              77,
+              81
+            ]
+          },
+          "palamut": {
+            "mean_hsi": 63.39,
+            "mean_energy_cost": 41.43,
+            "impassable_cells": 0,
+            "best_cells": [
+              40,
+              39,
+              41,
+              0,
+              1
+            ],
+            "top_refuges": [
+              78,
+              79,
+              80,
+              77,
+              81
+            ]
+          },
+          "…": "her tür için aynı yapı"
+        }
+      },
+      "profile": {
+        "x_km": [
+          0.129,
+          0.388,
+          0.646,
+          "…"
+        ],
+        "u": [
+          0.5073,
+          0.5163,
+          0.5262,
+          "…"
+        ],
+        "h": [
+          60.722,
+          60.994,
+          61.397,
+          "…"
+        ],
+        "width": [
+          3248.7,
+          3184.5,
+          3107.5,
+          "…"
+        ],
+        "temperature": [
+          17.4,
+          17.41,
+          17.42,
+          "…"
+        ]
+      },
+      "checks": [
+        {
+          "name": "well_balanced_lake_at_rest",
+          "passed": true,
+          "value": 1.7218912901917643e-14,
+          "detail": "durgun su + değişken B(x), z_b(x): max|u| < 1e-10"
+        },
+        {
+          "name": "mass_conservation_closed",
+          "passed": true,
+          "value": 1.5706279405180413e-16,
+          "detail": "duvarlı kanalda toplam hacim göreli değişimi < 1e-12"
+        },
+        {
+          "name": "positivity",
+          "passed": true,
+          "value": 35.42400544119114,
+          "detail": "tüm hücrelerde h ≥ 0"
+        },
+        {
+          "name": "finite",
+          "passed": true,
+          "value": 120,
+          "detail": "NaN/Inf yok"
+        },
+        {
+          "name": "steady_state",
+          "passed": true,
+          "value": 0.002525925063800069,
+          "detail": "son iki anlık görüntü arasında göreli debi değişimi < %1"
+        },
+        {
+          "name": "cfl_setting",
+          "passed": true,
+          "value": 0.45,
+          "detail": "dinamik CFL=0.45; dt ∈ [0.227, 3.642] s, 12278 adım"
+        }
+      ],
+      "sensitivity": {
+        "bounds": {
+          "manning_n": [
+            0.018,
+            0.035
+          ],
+          "base_delta_eta": [
+            0.25,
+            0.5
+          ],
+          "setup_coeff": [
+            0.5,
+            1.5
+          ],
+          "temp_offset": [
+            -2.0,
+            2.0
+          ]
+        },
+        "outputs": [
+          "u_max_abs",
+          "q_mean",
+          "hsi_mean",
+          "impassable_frac"
+        ],
+        "species": "lufer",
+        "n_samples": 16,
+        "cells": 80,
+        "hours": 8.0,
+        "by_sampler": {
+          "halton": {
+            "samples": [
+              {
+                "manning_n": 0.026500000000000003,
+                "base_delta_eta": 0.3333333333333333,
+                "setup_coeff": 0.7,
+                "temp_offset": -1.4285714285714286,
+                "u_max_abs": 1.5444708402802654,
+                "q_mean": 86412.44793149884,
+                "hsi_mean": 60.159874999999985,
+                "impassable_frac": 0.0
+              },
+              {
+                "manning_n": 0.02225,
+                "base_delta_eta": 0.41666666666666663,
+                "setup_coeff": 0.9,
+                "temp_offset": -0.8571428571428572,
+                "u_max_abs": 1.940506617143071,
+                "q_mean": 108561.01137890523,
+                "hsi_mean": 56.61149999999999,
+                "impassable_frac": 0.0
+              },
+              "… (toplam n_samples satır)"
+            ],
+            "src": {
+              "u_max_abs": {
+                "manning_n": -0.5393855006558533,
+                "base_delta_eta": 0.7305551675295053,
+                "setup_coeff": 0.04047945782196668,
+                "temp_offset": -0.04339524262430945,
+                "r2": 0.9943675035947976
+              },
+              "q_mean": {
+                "manning_n": -0.5380156297656107,
+                "base_delta_eta": 0.7317728768143683,
+                "setup_coeff": 0.04052876899378384,
+                "temp_offset": -0.04307526086034168,
+                "r2": 0.9944522170009756
+              },
+              "hsi_mean": {
+                "manning_n": 0.49151401034727665,
+                "base_delta_eta": -0.7552578509786347,
+                "setup_coeff": -0.06186365500730325,
+                "temp_offset": 0.07576163962362824,
+                "r2": 0.9928956727627545
+              },
+              "impassable_frac": {
+                "manning_n": 0.0,
+                "base_delta_eta": 0.0,
+                "setup_coeff": 0.0,
+                "temp_offset": 0.0,
+                "r2": 0.0
+              }
+            },
+            "unit_cube": [
+              [
+                0.5,
+                0.333333,
+                0.2,
+                0.142857
+              ],
+              [
+                0.25,
+                0.666667,
+                0.4,
+                0.285714
+              ],
+              "…"
+            ],
+            "l2_star_discrepancy": 0.04530139431540827,
+            "elapsed_s": 12.29
+          },
+          "zeta_kronecker": {
+            "samples": [
+              {
+                "manning_n": 0.021084325595374195,
+                "base_delta_eta": 0.4741102999354029,
+                "setup_coeff": 0.5302839586919026,
+                "temp_offset": 1.8076489850139765,
+                "u_max_abs": 2.1448021361802954,
+                "q_mean": 119983.36369013065,
+                "hsi_mean": 54.977,
+                "impassable_frac": 0.0
+              },
+              {
+                "manning_n": 0.030437562464171748,
+                "base_delta_eta": 0.4487572366946313,
+                "setup_coeff": 0.9813502005543793,
+                "temp_offset": 1.4082117374304133,
+                "u_max_abs": 1.755765356313104,
+                "q_mean": 98285.6553818637,
+                "hsi_mean": 58.287875,
+                "impassable_frac": 0.0
+              },
+              "… (toplam n_samples satır)"
+            ],
+            "src": {
+              "u_max_abs": {
+                "manning_n": -0.6111402385759591,
+                "base_delta_eta": 0.8829581001017289,
+                "setup_coeff": 0.04407902166032649,
+                "temp_offset": 0.019763067283654356,
+                "r2": 0.9899932146993227
+              },
+              "q_mean": {
+                "manning_n": -0.6092064571235858,
+                "base_delta_eta": 0.884250184292993,
+                "setup_coeff": 0.044224284280778715,
+                "temp_offset": 0.01963686271242396,
+                "r2": 0.9901393339833016
+              },
+              "hsi_mean": {
+                "manning_n": 0.6095758817247361,
+                "base_delta_eta": -0.8857563400637987,
+                "setup_coeff": -0.05781970701826498,
+                "temp_offset": -0.017486312808580335,
+                "r2": 0.9920821639297339
+              },
+              "impassable_frac": {
+                "manning_n": 0.0,
+                "base_delta_eta": 0.0,
+                "setup_coeff": 0.0,
+                "temp_offset": 0.0,
+                "r2": 0.0
+              }
+            },
+            "unit_cube": [
+              [
+                0.181431,
+                0.896441,
+                0.030284,
+                0.951912
+              ],
+              [
+                0.731621,
+                0.795029,
+                0.48135,
+                0.852053
+              ],
+              "…"
+            ],
+            "l2_star_discrepancy": 0.05793256776058919,
+            "elapsed_s": 12.78
+          }
+        },
+        "agreement": {
+          "u_max_abs": 0.1524029325722236,
+          "q_mean": 0.15247730747862465,
+          "hsi_mean": 0.13049848908516393,
+          "impassable_frac": 0.0
+        }
+      }
+    },
+    "riemann_zeta_experiment": {
+      "layer": "riemann_zeta_experiment",
+      "zeros": {
+        "n": 300,
+        "source": "mpmath",
+        "provenance": {
+          "method": "mpmath.zetazero(k), k=1..n",
+          "mpmath_version": "1.4.1",
+          "dps": 20,
+          "computed_at": "2026-11-28T14:39:22+00:00",
+          "cache_file": "zeros_mpmath_300.json"
+        },
+        "sha256_16": "5f0fd6aa2061e877",
+        "t_first": [
+          14.134725142,
+          21.022039639,
+          25.01085758,
+          30.424876126,
+          32.935061588,
+          37.586178159,
+          40.918719012,
+          43.327073281,
+          48.005150881,
+          49.773832478
+        ],
+        "t_last": 541.8474371212013
+      },
+      "spacing": {
+        "n_gaps": 299,
+        "raw_gap": {
+          "min": 0.4182238710669708,
+          "max": 6.887314497036861,
+          "mean": 1.7649254581253062
+        },
+        "normalized_gap": {
+          "mean": 0.9985241047618065,
+          "std": 0.36699372061413504,
+          "min": 0.2910883912367126,
+          "max": 1.9934329353600333
+        },
+        "ks_distance": {
+          "gue_wigner": 0.05775939673812876,
+          "poisson": 0.339227213622969
+        },
+        "histogram": {
+          "bin_centers": [
+            0.075,
+            0.225,
+            0.375,
+            "…"
+          ],
+          "density": [
+            0.0,
+            0.0446,
+            0.2899,
+            "…"
+          ],
+          "gue_wigner": [
+            0.0181,
+            0.1539,
+            0.3812,
+            "…"
+          ],
+          "poisson": [
+            0.9277,
+            0.7985,
+            0.6873,
+            "…"
+          ]
+        }
+      },
+      "checks": [
+        {
+          "name": "strictly_increasing",
+          "passed": true,
+          "value": 300,
+          "detail": "t_n kesin artan olmalı"
+        },
+        {
+          "name": "positive_gaps",
+          "passed": true,
+          "value": 0.4182238710669708,
+          "detail": "en küçük aralık > 0"
+        },
+        {
+          "name": "first_zero",
+          "passed": true,
+          "value": 14.134725141734695,
+          "detail": "t_1 ≈ 14.134725141734693 (bilinen değer)"
+        },
+        {
+          "name": "zeta_residual",
+          "passed": true,
+          "value": 1.8956343039733056e-13,
+          "detail": "10 örnek sıfırda max |ζ(1/2+it_n)| < 1e-08 (float64 yuvarlama hatası dahil)"
+        },
+        {
+          "name": "strip_count_matches",
+          "passed": true,
+          "value": 300,
+          "detail": "mpmath.nzeros(T=542.4555) kritik şeritteki sıfır sayısı = bulunan kritik doğru sıfırı sayısı (300); bu aralıkta doğru dışında sıfır yok (sonlu sayısal doğrulama)"
+        }
+      ],
+      "sampler": {
+        "n": 16,
+        "dim": 4,
+        "halton": 0.04530139431540827,
+        "zeta_kronecker": 0.05793256776058919,
+        "random_mean": 0.05507925824068427,
+        "random_std": 0.00916698650098665,
+        "alphas": [
+          0.22507907903927654,
+          0.27566444771089604,
+          0.3558812717085886,
+          0.4210843993477924
+        ]
+      }
+    }
+  },
+  "summary": {
+    "checks_passed": 11,
+    "checks_total": 11,
+    "data_provenance": "SENTETİK senaryo (canlı/önbellek veri yok; otomatik düşüş)"
+  }
+}
