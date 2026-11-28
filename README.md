@@ -152,9 +152,10 @@ Eksik değerler boş bırakılmaz, `unavailable` yazılır. Kısaltılmış örn
 
 Gerçek koşullar sabit tutulur. Dört model parametresi (Manning n, Δη₀, K, SST belirsizliği ±2 °C)
 iki deterministik diziyle taranır: Halton ve zeta-Kronecker uₖⱼ = frac(αⱼ·tₖ), αⱼ = √pⱼ/2π.
-Sonuçlar standartlaştırılmış regresyon katsayılarıdır. **Dürüst ilk bulgu:** 4 boyut ve 16–32 örnekte
-zeta-Kronecker dizisi Halton'dan daha düzgün değildir (L2-yıldız sapması daha yüksek), ama iki dizi
-de aynı parametre sıralamasını verir.
+Sonuçlar standartlaştırılmış regresyon katsayılarıdır. **Dürüst ilk bulgu:** 4 boyutta zeta-Kronecker
+dizisinin Halton'a karşı tutarlı bir üstünlüğü yoktur. L2-yıldız sapması 12 örnekte biraz daha düşük
+(0,0567 / 0,0581), 16 örnekte belirgin şekilde daha yüksek (0,0579 / 0,0453) çıktı. İki dizi de aynı
+parametre sıralamasını verir.
 
 ## Riemann problemi ≠ Riemann hipotezi
 
