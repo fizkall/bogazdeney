@@ -21,6 +21,11 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - name: Kıyı çizgisi verisi yoksa OSM'den çek
+        run: |
+          if [ ! -f src/bogazdeney/data/bosphorus_coastline.json ]; then
+            python scripts/fetch_coastline.py && echo "COAST_NEW=1" >> "$GITHUB_ENV"
+          fi
       - name: Paketi kur
         run: pip install -e ".[test]"
       - name: Testler (ağ gerektirmez)
@@ -35,10 +40,10 @@ jobs:
           bogazdeney site --runs experiments --out site
           bogazdeney lean --out proofs/invariants_check.lean
       - name: Değişiklikleri kaydet
-        if: steps.exp.outcome == 'success'
+        if: steps.exp.outcome == 'success' || env.COAST_NEW == '1'
         run: |
           git config user.name "bogazdeney-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add experiments site proofs
+          git add experiments site proofs src/bogazdeney/data/bosphorus_coastline.json 2>/dev/null || true
           git diff --cached --quiet || git commit -m "Gerçek veri koşusu ($(date -u +%F))"
           git push
