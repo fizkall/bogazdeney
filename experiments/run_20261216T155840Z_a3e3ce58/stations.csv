@@ -1,0 +1,4 @@
+run_id,timestamp,station,time,sst_c,wave_height_m,wave_direction_deg,wave_period_s,current_velocity_ms,current_direction_deg,wind_speed_ms,wind_direction_deg,air_temp_c
+20261216T155840Z_a3e3ce58,2026-12-16T15:58:40+00:00,karadeniz,2026-12-16T18:45,10.6,0.86,25,5.25,0.3055555555555556,198,0.86,54,5.4
+20261216T155840Z_a3e3ce58,2026-12-16T15:58:40+00:00,orta,2026-12-16T18:45,10.1,0.06,353,2.0,0.888888888888889,218,0.5,37,4.7
+20261216T155840Z_a3e3ce58,2026-12-16T15:58:40+00:00,marmara,2026-12-16T18:45,10.4,0.08,2,2.0,0.6944444444444444,249,0.94,32,5.5
